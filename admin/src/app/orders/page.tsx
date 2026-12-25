@@ -140,10 +140,10 @@ export default function OrdersPage() {
                     </td>
                     <td className="py-3.5 px-4">
                       <select
-                        disabled={updatingId === order._id}
+                        disabled={updatingId === order._id || order.status === "cancelled"}
                         value={order.status}
                         onChange={(e) => handleStatusChange(order._id, e.target.value as AdminOrder["status"])}
-                        className="bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase text-[#1f2120] cursor-pointer"
+                        className="bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase text-[#1f2120] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {STATUSES.map((s) => (
                           <option key={s} value={s}>
@@ -222,6 +222,11 @@ export default function OrdersPage() {
                       {item.name || (typeof item.productId === "object" ? item.productId?.name : "Product")}
                     </strong>{" "}
                     &times; {item.quantity}
+                    {(item.shade || item.size) && (
+                      <span className="text-[10px] text-zinc-400 ml-2">
+                        {[item.shade && `Shade: ${item.shade}`, item.size && `Size: ${item.size}`].filter(Boolean).join(" • ")}
+                      </span>
+                    )}
                   </span>
                   <span className="font-bold">${(item.price * item.quantity).toFixed(2)}</span>
                 </div>

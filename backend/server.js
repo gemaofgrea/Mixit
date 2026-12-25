@@ -43,6 +43,13 @@ app.use(cors({
   credentials: true,
 }));
 
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  next();
+});
+
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(sessionMiddleware);
@@ -61,6 +68,21 @@ app.get("/test", (req, res) => {
   res.json({
     message: "Hello",
     count: req.session.count,
+  });
+});
+
+app.use("/api", (req, res) => {
+  res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
+});
+
+// Centralized error handler (returns JSON for CORS/parse/unexpected errors)
+app.use((err, req, res, _next) => {
+  const status = err.status || (err.message === "Not allowed by CORS" ? 403 : 500);
+  if (status >= 500) {
+    console.error("Unhandled server error:", err);
+  }
+  res.status(status).json({
+    message: status === 500 && isProduction ? "Internal server error" : err.message || "Internal server error",
   });
 });
 

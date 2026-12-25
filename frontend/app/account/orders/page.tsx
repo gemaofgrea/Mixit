@@ -200,7 +200,7 @@ export default function MyOrders() {
                   <div className="md:text-right">STATUS</div>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs font-medium text-[#111111] mb-8 px-2 pb-4 border-b border-gray-100 items-center">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs font-medium text-[#111111] mb-6 px-2 pb-4 border-b border-gray-100 items-center">
                   <div className="font-bold font-mono text-[11px] break-all">#{order._id}</div>
                   <div className="md:text-center">{formatDate(order.createdAt)}</div>
                   <div className="md:text-center font-bold">{formatPrice(order.amount)}</div>
@@ -210,6 +210,27 @@ export default function MyOrders() {
                     </span>
                   </div>
                 </div>
+
+                {/* Order Progress Timeline */}
+                {order.status !== "cancelled" && (
+                  <div className="mb-8 px-2">
+                    <div className="grid grid-cols-5 gap-1">
+                      {(["pending", "confirmed", "processing", "shipped", "delivered"] as const).map((step, idx) => {
+                        const orderSteps = ["pending", "confirmed", "processing", "shipped", "delivered"];
+                        const curIdx = orderSteps.indexOf((order.status || "pending").toLowerCase());
+                        const done = curIdx >= idx;
+                        return (
+                          <div key={step} className="flex flex-col items-center gap-1.5">
+                            <div className={`w-full h-1 rounded-full ${done ? "bg-black" : "bg-gray-200"}`} />
+                            <span className={`text-[9px] uppercase tracking-wider font-semibold ${done ? "text-black" : "text-gray-300"}`}>
+                              {step}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex flex-col divide-y divide-gray-100 mb-8">
                   {order.items?.map((item, idx) => {
@@ -241,6 +262,8 @@ export default function MyOrders() {
                             </h4>
                             <p className="text-[10px] text-gray-400 font-mono">
                               Qty: {item.quantity}
+                              {item.shade ? ` • Shade: ${item.shade}` : ""}
+                              {item.size ? ` • Size: ${item.size}` : ""}
                             </p>
                           </div>
                         </div>

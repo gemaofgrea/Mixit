@@ -12,7 +12,6 @@ import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useCurrency } from "@/context/CurrencyContext";
 
-const DEFAULT_TABS = ["ALL", "FACE", "EYES", "LIPS", "BROWS"];
 const FINISH_OPTIONS = ["Matte", "Dewy", "Satin", "Metallic"];
 
 function MakeupCatalogContent() {
@@ -25,7 +24,7 @@ function MakeupCatalogContent() {
   const { formatPrice } = useCurrency();
 
   const [products, setProducts] = useState<Product[]>([]);
-  const [subcategories, setSubcategories] = useState<string[]>(DEFAULT_TABS);
+  const [subcategories, setSubcategories] = useState<string[]>(["ALL"]);
   const [activeSubcategory, setActiveSubcategory] = useState<string>("ALL");
   const [activeSort, setActiveSort] = useState<string>("Recommended");
   const [selectedFinishes, setSelectedFinishes] = useState<string[]>([]);
@@ -63,11 +62,11 @@ function MakeupCatalogContent() {
           );
           setSubcategories(["ALL", ...fetchedNames]);
         } else if (isMounted) {
-          setSubcategories(DEFAULT_TABS);
+          setSubcategories(["ALL"]);
         }
       })
       .catch(() => {
-        if (isMounted) setSubcategories(DEFAULT_TABS);
+        if (isMounted) setSubcategories(["ALL"]);
       });
     return () => {
       isMounted = false;

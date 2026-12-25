@@ -38,7 +38,15 @@ export interface AdminOrder {
   deliveryMethod?: string;
   deliveryDate?: string;
   createdAt: string;
-  items: Array<{ productId?: { name?: string; images?: string[] } | string; name?: string; image?: string; quantity: number; price: number }>;
+  items: Array<{
+    productId?: { name?: string; images?: string[] } | string;
+    name?: string;
+    image?: string;
+    quantity: number;
+    price: number;
+    shade?: string;
+    size?: string;
+  }>;
 }
 
 export interface AdminUser {

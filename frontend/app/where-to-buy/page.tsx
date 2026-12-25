@@ -4,13 +4,14 @@ import { useEffect, useState, useMemo } from "react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { MapPin, Phone, Search } from "lucide-react";
-import { STORE_LOCATIONS, StoreLocation } from "@/lib/data";
+import { StoreLocation } from "@/lib/data";
 import { apiRequest } from "@/lib/api";
 
 export default function WhereToBuyPage() {
-  const [stores, setStores] = useState<StoreLocation[]>(STORE_LOCATIONS);
+  const [stores, setStores] = useState<StoreLocation[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState(STORE_LOCATIONS[0].id);
+  const [selectedId, setSelectedId] = useState<string>("");
 
   useEffect(() => {
     let active = true;
@@ -22,21 +23,27 @@ export default function WhereToBuyPage() {
       }>;
     }>("/content/cms/store")
       .then((res) => {
-        if (active && res?.data && res.data.length > 0) {
-          const mapped: StoreLocation[] = res.data.map((item) => ({
-            id: item._id,
-            name: item.title,
-            city: (item.data?.city || "").toUpperCase(),
-            country: item.data?.country || "",
-            address: item.data?.address || "",
-            hours: item.data?.hours || "10:00 AM - 7:00 PM",
-            phone: item.data?.phone || "",
-            mapUrl: item.data?.mapUrl || STORE_LOCATIONS[0].mapUrl,
-          }));
-          setStores([...mapped, ...STORE_LOCATIONS]);
-        }
+        if (!active) return;
+        const list = res?.data || [];
+        const mapped: StoreLocation[] = list.map((item) => ({
+          id: item._id,
+          name: item.title,
+          city: (item.data?.city || "").toUpperCase(),
+          country: item.data?.country || "",
+          address: item.data?.address || "",
+          hours: item.data?.hours || "",
+          phone: item.data?.phone || "",
+          mapUrl: item.data?.mapUrl || "",
+        }));
+        setStores(mapped);
+        if (mapped.length > 0) setSelectedId(mapped[0].id);
       })
-      .catch(() => null);
+      .catch(() => {
+        if (active) setStores([]);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -81,11 +88,17 @@ export default function WhereToBuyPage() {
           </div>
 
           <div className="space-y-6">
-            {filtered.length === 0 ? (
-              <p className="text-sm text-gray-400">No boutiques matched your search.</p>
+            {isLoading ? (
+              <p className="text-xs tracking-widest uppercase text-gray-400">Loading boutiques...</p>
+            ) : filtered.length === 0 ? (
+              <p className="text-sm text-gray-500">
+                {stores.length === 0
+                  ? "No store locations published yet. Add boutiques in Admin → Distributors → Store Locations."
+                  : "No boutiques matched your search."}
+              </p>
             ) : (
               filtered.map((store) => {
-                const isActive = store.id === activeStore.id;
+                const isActive = activeStore?.id === store.id;
                 return (
                   <button
                     key={store.id}
@@ -96,19 +109,29 @@ export default function WhereToBuyPage() {
                     }`}
                   >
                     <div className="text-[10px] font-semibold tracking-widest text-gray-400 mb-2 uppercase">
-                      {store.city} &bull; {store.country}
+                      {store.city}
+                      {store.city && store.country ? " • " : ""}
+                      {store.country}
                     </div>
                     <h3 className="font-cormorant font-normal text-2xl md:text-3xl mb-2 tracking-wide">
                       {store.name}
                     </h3>
-                    <div className="flex items-start gap-2.5 text-sm text-gray-600 mb-1">
-                      <MapPin className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
-                      <span>{store.address}</span>
-                    </div>
-                    <div className="flex items-center gap-2.5 text-xs text-gray-500 ml-0.5 mt-1">
-                      <Phone className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
-                      <span>{store.phone} &bull; {store.hours}</span>
-                    </div>
+                    {store.address && (
+                      <div className="flex items-start gap-2.5 text-sm text-gray-600 mb-1">
+                        <MapPin className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
+                        <span>{store.address}</span>
+                      </div>
+                    )}
+                    {(store.phone || store.hours) && (
+                      <div className="flex items-center gap-2.5 text-xs text-gray-500 ml-0.5 mt-1">
+                        <Phone className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+                        <span>
+                          {store.phone}
+                          {store.phone && store.hours ? " • " : ""}
+                          {store.hours}
+                        </span>
+                      </div>
+                    )}
                   </button>
                 );
               })
@@ -118,17 +141,25 @@ export default function WhereToBuyPage() {
 
         <div className="w-full lg:w-1/2 h-[420px] lg:h-[680px] lg:sticky lg:top-24">
           <div className="w-full h-full bg-[#EAECEB] rounded-sm overflow-hidden border border-gray-200 shadow-sm flex flex-col">
-            <iframe
-              key={activeStore.id}
-              title={`Map of ${activeStore.name}`}
-              src={activeStore.mapUrl}
-              className="w-full flex-grow border-0"
-              loading="lazy"
-            />
-            <div className="bg-white px-5 py-3 flex items-center justify-between text-xs border-t border-gray-100">
-              <span className="font-semibold tracking-wide">{activeStore.name}</span>
-              <span className="text-gray-500">{activeStore.hours}</span>
-            </div>
+            {activeStore?.mapUrl ? (
+              <iframe
+                key={activeStore.id}
+                title={`Map of ${activeStore.name}`}
+                src={activeStore.mapUrl}
+                className="w-full flex-grow border-0"
+                loading="lazy"
+              />
+            ) : (
+              <div className="w-full flex-grow flex items-center justify-center text-xs tracking-widest uppercase text-gray-400 px-6 text-center">
+                {activeStore ? "No map embed URL configured for this store." : "Select a store location to view on map"}
+              </div>
+            )}
+            {activeStore && (
+              <div className="bg-white px-5 py-3 flex items-center justify-between text-xs border-t border-gray-100">
+                <span className="font-semibold tracking-wide">{activeStore.name}</span>
+                <span className="text-gray-500">{activeStore.hours}</span>
+              </div>
+            )}
           </div>
         </div>
       </main>

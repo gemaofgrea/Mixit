@@ -21,48 +21,9 @@ import { Banner } from "@/features/banners/types/banner.types";
 const FALLBACK_SVG =
   "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22600%22%20height%3D%22800%22%20viewBox%3D%220%200%20600%20800%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23f5efe6%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23e8dfd5%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20fill%3D%22url(%23g)%22%20width%3D%22600%22%20height%3D%22800%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23a89f91%22%20font-family%3D%22serif%22%20font-size%3D%2222%22%20letter-spacing%3D%222%22%3EMIVRA%3C%2Ftext%3E%3C%2Fsvg%3E";
 
-const DUMMY_HERO_BANNERS: Banner[] = [
-  {
-    _id: "6afd1ef5e52cf8e09f8aa0a6",
-    image: "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=1600&auto=format&fit=crop&q=80",
-    name: "botanical-glow-serum-hero.jpg",
-    size: "1.8 MB",
-    isActive: true,
-    order: 1,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    _id: "6afd1ef5e52cf8e09f8aa0a7",
-    image: "https://images.unsplash.com/photo-1586495777744-4413f21062fa?w=1600&auto=format&fit=crop&q=80",
-    name: "velvet-lip-collection-hero.jpg",
-    size: "2.4 MB",
-    isActive: true,
-    order: 2,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    _id: "6afd1ef5e52cf8e09f8aa0a8",
-    image: "https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=1600&auto=format&fit=crop&q=80",
-    name: "radiance-skincare-rituals.jpg",
-    size: "2.1 MB",
-    isActive: true,
-    order: 3,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    _id: "6afd1ef5e52cf8e09f8aa0a9",
-    image: "https://images.unsplash.com/photo-1608248597261-833258657640?w=1600&auto=format&fit=crop&q=80",
-    name: "spa-ritual-essence-bath.jpg",
-    size: "1.6 MB",
-    isActive: true,
-    order: 4,
-    createdAt: new Date().toISOString(),
-  },
-];
-
 export default function HeroBannersPage() {
-  const [banners, setBanners] = useState<Banner[]>(DUMMY_HERO_BANNERS);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [banners, setBanners] = useState<Banner[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   // Uploader State
@@ -88,13 +49,13 @@ export default function HeroBannersPage() {
 
   // Fetch banners from backend
   const fetchBanners = async () => {
+    setIsLoading(true);
     try {
       const res = await bannerApi.getBanners();
-      if (res?.data && res.data.length > 0) {
-        setBanners(res.data);
-      }
+      setBanners(res?.data || []);
     } catch (err: unknown) {
-      console.warn("Could not sync banners with backend, using active banners:", err);
+      toast.error(err instanceof Error ? err.message : "Failed to load banners from server");
+      setBanners([]);
     } finally {
       setIsLoading(false);
     }

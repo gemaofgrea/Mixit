@@ -180,6 +180,9 @@ const sendOtp = async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: "No account found with this email" });
     }
+    if (user.isBan) {
+      return res.status(403).json({ message: "Account has been suspended" });
+    }
     if (user.isEmailVerified) {
       return res.status(400).json({ message: "Account is already verified. Please sign in." });
     }
@@ -286,6 +289,12 @@ const verifyOTP = async (req, res) => {
             firstName: user.firstName,
             lastName: user.lastName,
             role: user.role,
+            phoneNo: user.phoneNo,
+            deliveryAddress: user.deliveryAddress || user.address,
+            pincode: user.pincode,
+            dateOfBirth: user.dateOfBirth,
+            loyaltyPoints: user.loyaltyPoints ?? 0,
+            isLoyaltyMember: !!user.isLoyaltyMember,
           },
         });
       });
@@ -314,7 +323,6 @@ const updateProfile = async (req, res) => {
 
     if (firstName !== undefined) user.firstName = String(firstName).trim();
     if (lastName !== undefined) user.lastName = String(lastName).trim();
-    if (email !== undefined && email.trim()) user.email = email.trim().toLowerCase();
     if (phoneNo !== undefined) user.phoneNo = String(phoneNo).trim();
     if (dateOfBirth) user.dateOfBirth = dateOfBirth;
     const finalAddress = deliveryAddress !== undefined ? deliveryAddress : address;
@@ -370,7 +378,7 @@ const markAsFavorite = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const product = await Product.findById(productId);
+    const product = await Product.findOne({ _id: productId, isDelete: false });
 
     if (!product) {
       return res.status(404).json({ message: "Product not found" });

@@ -91,6 +91,14 @@ const OrderSchema = new mongoose.Schema(
           required: true,
           min: 0,
         },
+        shade: {
+          type: String,
+          trim: true,
+        },
+        size: {
+          type: String,
+          trim: true,
+        },
       },
     ],
     

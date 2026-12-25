@@ -152,7 +152,7 @@ function ProductDetailContent() {
   }, [product]);
 
   const handleAddToCart = () => {
-    if (!product) return;
+    if (!product || product.stock <= 0) return;
     addItem(
       {
         id: product._id,
@@ -162,6 +162,7 @@ function ProductDetailContent() {
         image: images[0],
         shade: selectedColor || undefined,
         size: selectedSize || undefined,
+        maxStock: product.stock,
       },
       quantity,
       true
@@ -368,12 +369,18 @@ function ProductDetailContent() {
                 )}
                 <span
                   className={`text-[10px] font-bold tracking-widest uppercase px-2.5 py-1 rounded-sm ml-auto ${
-                    product.stock > 0
+                    product.stock > 5
                       ? "text-emerald-700 bg-emerald-50"
-                      : "text-amber-700 bg-amber-50"
+                      : product.stock > 0
+                      ? "text-amber-700 bg-amber-50"
+                      : "text-red-700 bg-red-50"
                   }`}
                 >
-                  {product.stock > 0 ? "IN STOCK" : "LOW / BACKORDER"}
+                  {product.stock > 5
+                    ? "IN STOCK"
+                    : product.stock > 0
+                    ? `ONLY ${product.stock} LEFT`
+                    : "OUT OF STOCK"}
                 </span>
               </div>
 
@@ -442,8 +449,9 @@ function ProductDetailContent() {
                   <span className="text-xs font-semibold">{quantity}</span>
                   <button
                     type="button"
-                    onClick={() => setQuantity((q) => q + 1)}
-                    className="text-gray-500 hover:text-black font-semibold px-2 cursor-pointer"
+                    disabled={product.stock <= 0 || quantity >= product.stock}
+                    onClick={() => setQuantity((q) => (product.stock > 0 ? Math.min(product.stock, q + 1) : q))}
+                    className="text-gray-500 hover:text-black font-semibold px-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                   >
                     +
                   </button>
@@ -451,10 +459,13 @@ function ProductDetailContent() {
 
                 <button
                   type="button"
+                  disabled={product.stock <= 0}
                   onClick={handleAddToCart}
-                  className="bg-[#1D1D1D] text-white px-8 py-3.5 rounded-full text-xs font-semibold tracking-widest hover:bg-black transition-colors uppercase w-full flex items-center justify-center gap-2 cursor-pointer"
+                  className="bg-[#1D1D1D] text-white px-8 py-3.5 rounded-full text-xs font-semibold tracking-widest hover:bg-black transition-colors uppercase w-full flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  {isAdded ? (
+                  {product.stock <= 0 ? (
+                    "OUT OF STOCK"
+                  ) : isAdded ? (
                     <>
                       <Check className="w-4 h-4 text-emerald-400" />
                       ADDED TO BAG

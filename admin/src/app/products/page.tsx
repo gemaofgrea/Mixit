@@ -441,7 +441,9 @@ export default function ProductsPage() {
     setIsProdSlugManual(true);
     setNewProdPrice(prod.price != null ? prod.price.toString() : "");
     setNewProdMrp(prod.mrp != null ? prod.mrp.toString() : "");
-    setNewProdCat(prod.category || categories[0]?.name || "Skincare");
+    setNewProdCat(prod.category || categories[0]?.name || "");
+    const existingSub = (prod as any).subcategory;
+    setNewProdSubCat(typeof existingSub === "object" && existingSub ? existingSub._id : existingSub || "");
     setNewProdStock(prod.stock != null ? prod.stock.toString() : "0");
     setNewProdDesc(prod.description || "");
     setNewProdFsn(prod.fsn || "");

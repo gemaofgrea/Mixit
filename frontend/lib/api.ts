@@ -258,6 +258,8 @@ export const orderApi = {
       image?: string;
       quantity: number;
       price: number;
+      shade?: string;
+      size?: string;
     }>;
   }) =>
     apiRequest<{ message: string; order: Order }>("/order", {

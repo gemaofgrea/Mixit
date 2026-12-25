@@ -4,58 +4,23 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { bannerApi, Banner } from "@/lib/api";
 
-const DEFAULT_HERO_BANNERS: Banner[] = [
-  {
-    _id: "1",
-    image:
-      "https://images.unsplash.com/photo-1611930022073-b7a4ba5fcccd?auto=format&fit=crop&w=800&q=85",
-    name: "Golden Shell Hair Accessory",
-  },
-  {
-    _id: "2",
-    image:
-      "https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?auto=format&fit=crop&w=800&q=85",
-    name: "Green Tea Essence Lotion",
-  },
-  {
-    _id: "3",
-    image:
-      "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=900&q=85",
-    name: "Hydrating Mask Ritual",
-  },
-  {
-    _id: "4",
-    image:
-      "https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?auto=format&fit=crop&w=800&q=85",
-    name: "Gourmet Whipped Face Cream",
-  },
-  {
-    _id: "5",
-    image:
-      "https://images.unsplash.com/photo-1601049541289-9b1b7bbbfe19?auto=format&fit=crop&w=800&q=85",
-    name: "Botanical Elixir Dropper Serums",
-  },
-];
-
 const FALLBACK_SVG =
   "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22600%22%20height%3D%22800%22%20viewBox%3D%220%200%20600%20800%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23f5efe6%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23e8dfd5%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20fill%3D%22url(%23g)%22%20width%3D%22600%22%20height%3D%22800%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23a89f91%22%20font-family%3D%22serif%22%20font-size%3D%2222%22%20letter-spacing%3D%222%22%3EMIVRA%3C%2Ftext%3E%3C%2Fsvg%3E";
 
 export default function Hero() {
-  const [banners, setBanners] = useState<Banner[]>(DEFAULT_HERO_BANNERS);
+  const [banners, setBanners] = useState<Banner[]>([]);
 
   useEffect(() => {
     let isMounted = true;
     async function loadBanners() {
       try {
         const res = await bannerApi.getBanners();
-        if (isMounted && res?.data && res.data.length > 0) {
-          const activeOnly = res.data.filter((b) => b.isActive !== false);
-          if (activeOnly.length > 0) {
-            setBanners(activeOnly);
-          }
+        if (isMounted) {
+          setBanners((res?.data || []).filter((b) => b.isActive !== false));
         }
       } catch (err) {
-        console.warn("Using fallback hero banners:", err);
+        console.error("Failed to load hero banners:", err);
+        if (isMounted) setBanners([]);
       }
     }
     loadBanners();
@@ -65,7 +30,8 @@ export default function Hero() {
   }, []);
 
   const displayBanners = Array.from({ length: 5 }, (_, i) => {
-    return banners[i] || DEFAULT_HERO_BANNERS[i];
+    if (banners.length === 0) return null;
+    return banners[i % banners.length];
   });
 
   return (
@@ -124,7 +90,8 @@ export default function Hero() {
         </Link>
       </div>
 
-      {/* ── 5 Cards Fan Section (Reduced Image Height) ── */}
+      {/* ── 5 Cards Fan Section (Live Banners Only) ── */}
+      {banners.length > 0 && (
       <section className="relative w-full max-w-[1440px] h-[230px] sm:h-[290px] md:h-[360px] lg:h-[420px] xl:h-[450px] mx-auto overflow-hidden">
         {/* Card 1 — Far Left (Tilted -12°, bleeds slightly off left edge) */}
         <Link
@@ -221,6 +188,7 @@ export default function Hero() {
           />
         </Link>
       </section>
+      )}
     </main>
   );
 }

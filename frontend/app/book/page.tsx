@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState, useEffect } from "react";
 import { Check } from "lucide-react";
 import { contentApi, apiRequest } from "@/lib/api";
-import { SPA_SERVICES, SpaService } from "@/lib/data";
+import { SpaService } from "@/lib/data";
 import { useAuth } from "@/context/AuthContext";
 
 function BookingForm() {
@@ -14,7 +14,8 @@ function BookingForm() {
   const { user } = useAuth();
   const defaultService = searchParams.get("service") || "";
 
-  const [services, setServices] = useState<SpaService[]>(SPA_SERVICES);
+  const [services, setServices] = useState<SpaService[]>([]);
+  const [servicesLoaded, setServicesLoaded] = useState(false);
   const [service, setService] = useState(defaultService);
 
   useEffect(() => {
@@ -23,23 +24,28 @@ function BookingForm() {
       data?: Array<{ slug?: string; title: string; data?: { time?: string; price?: string; desc?: string } }>;
     }>("/content/cms/service")
       .then((res) => {
-        if (active && res?.data && res.data.length > 0) {
-          const mapped: SpaService[] = res.data.map((item) => ({
-            slug: item.slug || item.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, ""),
-            title: item.title.toUpperCase(),
-            desc: item.data?.desc || "",
-            longDesc: item.data?.desc || "",
-            time: item.data?.time || "60 MIN",
-            price: item.data?.price || "FREE",
-            priceNumeric: 0,
-            color: "bg-[#F3EFEA]",
-            image: "",
-            highlights: [],
-          }));
-          setServices([...mapped, ...SPA_SERVICES]);
-        }
+        if (!active) return;
+        const list = res?.data || [];
+        const mapped: SpaService[] = list.map((item) => ({
+          slug: item.slug || item.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, ""),
+          title: item.title.toUpperCase(),
+          desc: item.data?.desc || "",
+          longDesc: item.data?.desc || "",
+          time: item.data?.time || "60 MIN",
+          price: item.data?.price || "FREE",
+          priceNumeric: 0,
+          color: "bg-[#F3EFEA]",
+          image: "",
+          highlights: [],
+        }));
+        setServices(mapped);
       })
-      .catch(() => null);
+      .catch(() => {
+        if (active) setServices([]);
+      })
+      .finally(() => {
+        if (active) setServicesLoaded(true);
+      });
     return () => {
       active = false;
     };
@@ -126,7 +132,11 @@ function BookingForm() {
           className="w-full bg-transparent border border-gray-300 rounded-sm px-4 py-3 text-sm focus:outline-none focus:border-black cursor-pointer uppercase tracking-widest"
         >
           <option value="" disabled>
-            Choose a service
+            {!servicesLoaded
+              ? "Loading services..."
+              : services.length === 0
+              ? "No services available yet"
+              : "Choose a service"}
           </option>
           {services.map((srv) => (
             <option key={srv.slug} value={srv.slug}>

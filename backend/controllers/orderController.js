@@ -48,6 +48,8 @@ const createOrder = async (req, res) => {
         image: prod.images?.[0] || "",
         quantity: qty,
         price: prod.sellingPrice,
+        shade: item.shade ? String(item.shade).trim() : undefined,
+        size: item.size ? String(item.size).trim() : undefined,
       });
     }
 
@@ -183,6 +185,15 @@ const cancelUserOrder = async (req, res) => {
   }
 };
 
+const ALLOWED_ORDER_STATUSES = [
+  "pending",
+  "confirmed",
+  "processing",
+  "shipped",
+  "delivered",
+  "cancelled",
+];
+
 const updateOrderStatus = async (req, res) => {
   try {
     if (req.user.role !== "admin") {
@@ -193,19 +204,60 @@ const updateOrderStatus = async (req, res) => {
     if (!orderId || !status) {
       return res.status(400).json({ message: "Missing required fields!" });
     }
-
-    const order = await Order.findByIdAndUpdate(
-      orderId,
-      { status },
-      { new: true }
-    );
-
-    if (!order) {
-      return res.status(404).json({ message: "Order not found" });
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ message: "Invalid order ID" });
+    }
+    if (!ALLOWED_ORDER_STATUSES.includes(status)) {
+      return res.status(400).json({ message: `Invalid status '${status}'` });
     }
 
-    return res.status(200).json({ message: "Order updated successfully", order });
+    const existing = await Order.findById(orderId);
+    if (!existing) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+    if (existing.status === status) {
+      return res.status(200).json({ message: "Order status unchanged", order: existing });
+    }
+    if (existing.status === "cancelled") {
+      return res.status(400).json({ message: "Cannot change status of an already cancelled order" });
+    }
+
+    const prevStatus = existing.status;
+    existing.status = status;
+    await existing.save();
+
+    // If admin cancels the order, restore stock & reverse net loyalty points once
+    if (status === "cancelled" && prevStatus !== "cancelled") {
+      const earnedPts =
+        existing.pointsEarned != null && existing.pointsEarned > 0
+          ? existing.pointsEarned
+          : Math.floor(
+              (existing.items || []).reduce((s, it) => s + Number(it.price || 0) * Number(it.quantity || 1), 0)
+            );
+      const redeemedPts = Number(existing.pointsRedeemed || 0);
+      const cancelPointsDelta = redeemedPts - earnedPts;
+
+      await Promise.all([
+        ...(existing.items || []).map((it) =>
+          Product.findByIdAndUpdate(it.productId, { $inc: { stock: it.quantity || 1 } }).catch(() => null)
+        ),
+        cancelPointsDelta !== 0
+          ? User.findByIdAndUpdate(existing.userId, [
+              {
+                $set: {
+                  loyaltyPoints: {
+                    $max: [0, { $add: [{ $ifNull: ["$loyaltyPoints", 0] }, cancelPointsDelta] }],
+                  },
+                },
+              },
+            ]).catch(() => null)
+          : Promise.resolve(),
+      ]);
+    }
+
+    return res.status(200).json({ message: "Order updated successfully", order: existing });
   } catch (error) {
+    console.error("Error updating order status:", error);
     return res.status(500).json({ message: "Internal server error!" });
   }
 };
@@ -214,6 +266,10 @@ const getOrderById = async (req, res) => {
   try {
     const { orderId } = req.params;
     const userId = req.user._id;
+
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ message: "Invalid order ID" });
+    }
 
     const order = await Order.findOne({ _id: orderId, userId }).populate(
       "items.productId",

@@ -13,6 +13,8 @@ export interface OrderItem {
   image?: string;
   quantity: number;
   price: number;
+  shade?: string;
+  size?: string;
 }
 
 export interface OrderRecipient {
@@ -37,6 +39,9 @@ export interface Order {
   orderFor: "self" | "other";
   recipient: OrderRecipient;
   amount: number;
+  discount?: number;
+  pointsRedeemed?: number;
+  pointsEarned?: number;
   items: OrderItem[];
   deliveryDate?: string | Date;
   deliveryMethod?: "original" | "express";

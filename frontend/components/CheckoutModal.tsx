@@ -122,6 +122,11 @@ export default function CheckoutModal({ isOpen, onClose }: { isOpen: boolean; on
 
   const handleContinueToDelivery = () => {
     setError("");
+    if (!isAuthenticated) {
+      setError("Please sign in to complete your order.");
+      setIsSigningIn(true);
+      return;
+    }
     if (!email.trim() || !firstName.trim() || !lastName.trim() || !phone.trim()) {
       setError("Please fill in all required contact fields.");
       return;
@@ -186,6 +191,8 @@ export default function CheckoutModal({ isOpen, onClose }: { isOpen: boolean; on
           image: item.image,
           quantity: item.quantity,
           price: item.price,
+          shade: item.shade,
+          size: item.size,
         })),
       });
 

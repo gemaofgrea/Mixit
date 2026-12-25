@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { ArrowRight, X, Check } from "lucide-react";
-import { CAREER_JOBS, CareerJob } from "@/lib/data";
+import { CareerJob } from "@/lib/data";
 import { contentApi, apiRequest } from "@/lib/api";
 
 export default function CareersPage() {
-  const [jobs, setJobs] = useState<CareerJob[]>(CAREER_JOBS);
+  const [jobs, setJobs] = useState<CareerJob[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedJob, setSelectedJob] = useState<CareerJob | null>(null);
 
   useEffect(() => {
@@ -22,23 +23,28 @@ export default function CareersPage() {
       }>;
     }>("/content/cms/job")
       .then((res) => {
-        if (active && res?.data && res.data.length > 0) {
-          const mapped: CareerJob[] = res.data.map((item) => ({
-            id: item._id,
-            title: item.title,
-            dept: (item.data?.dept || "TEAM").toUpperCase(),
-            loc: item.data?.loc || "Remote",
-            type: item.data?.type || "Full-Time",
-            summary: item.data?.summary || "",
-            requirements: (item.data?.requirements || "")
-              .split(/\n+/)
-              .map((s) => s.trim())
-              .filter(Boolean),
-          }));
-          setJobs([...mapped, ...CAREER_JOBS]);
-        }
+        if (!active) return;
+        const list = res?.data || [];
+        const mapped: CareerJob[] = list.map((item) => ({
+          id: item._id,
+          title: item.title,
+          dept: (item.data?.dept || "TEAM").toUpperCase(),
+          loc: item.data?.loc || "Remote",
+          type: item.data?.type || "Full-Time",
+          summary: item.data?.summary || "",
+          requirements: (item.data?.requirements || "")
+            .split(/\n+/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+        }));
+        setJobs(mapped);
       })
-      .catch(() => null);
+      .catch(() => {
+        if (active) setJobs([]);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -94,31 +100,43 @@ export default function CareersPage() {
         </p>
 
         <div className="space-y-6">
-          {jobs.map((job) => (
-            <button
-              key={job.id}
-              type="button"
-              onClick={() => openJob(job)}
-              className="w-full text-left border border-gray-200 p-8 flex flex-col md:flex-row justify-between items-start md:items-center group hover:border-black transition-colors cursor-pointer"
-            >
-              <div>
-                <div className="flex flex-wrap gap-4 mb-3">
-                  <span className="text-[10px] font-semibold tracking-widest uppercase text-gray-500">
-                    {job.dept}
-                  </span>
-                  <span className="text-[10px] tracking-widest text-gray-400">
-                    {job.loc} &bull; {job.type}
-                  </span>
+          {isLoading ? (
+            <div className="text-center py-16 text-xs tracking-widest uppercase text-gray-400">
+              Loading open positions...
+            </div>
+          ) : jobs.length === 0 ? (
+            <div className="text-center py-16 border border-gray-200 rounded-sm">
+              <p className="text-sm text-gray-500">
+                No open positions posted right now. Check back soon or add roles in Admin → Careers.
+              </p>
+            </div>
+          ) : (
+            jobs.map((job) => (
+              <button
+                key={job.id}
+                type="button"
+                onClick={() => openJob(job)}
+                className="w-full text-left border border-gray-200 p-8 flex flex-col md:flex-row justify-between items-start md:items-center group hover:border-black transition-colors cursor-pointer"
+              >
+                <div>
+                  <div className="flex flex-wrap gap-4 mb-3">
+                    <span className="text-[10px] font-semibold tracking-widest uppercase text-gray-500">
+                      {job.dept}
+                    </span>
+                    <span className="text-[10px] tracking-widest text-gray-400">
+                      {job.loc} &bull; {job.type}
+                    </span>
+                  </div>
+                  <h2 className="font-cormorant text-3xl group-hover:text-gray-600">{job.title}</h2>
+                  <p className="text-sm text-gray-500 mt-2 max-w-xl">{job.summary}</p>
                 </div>
-                <h2 className="font-cormorant text-3xl group-hover:text-gray-600">{job.title}</h2>
-                <p className="text-sm text-gray-500 mt-2 max-w-xl">{job.summary}</p>
-              </div>
-              <ArrowRight
-                className="w-5 h-5 text-gray-300 group-hover:text-black mt-4 md:mt-0 transition-colors shrink-0"
-                strokeWidth={1}
-              />
-            </button>
-          ))}
+                <ArrowRight
+                  className="w-5 h-5 text-gray-300 group-hover:text-black mt-4 md:mt-0 transition-colors shrink-0"
+                  strokeWidth={1}
+                />
+              </button>
+            ))
+          )}
         </div>
       </main>
 
@@ -139,11 +157,13 @@ export default function CareersPage() {
             </div>
 
             <p className="text-sm text-gray-600 mb-4">{selectedJob.summary}</p>
-            <ul className="list-disc pl-5 text-xs text-gray-600 space-y-1.5 mb-8">
-              {selectedJob.requirements.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
+            {selectedJob.requirements.length > 0 && (
+              <ul className="list-disc pl-5 text-xs text-gray-600 space-y-1.5 mb-8">
+                {selectedJob.requirements.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            )}
 
             {submitted ? (
               <div className="bg-[#F6F9F6] border border-emerald-200 p-6 rounded-sm text-center">

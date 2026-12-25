@@ -3,14 +3,11 @@ import Footer from "@/components/Footer";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BLOG_ARTICLES, BlogArticle } from "@/lib/data";
+import { BlogArticle } from "@/lib/data";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
 
 async function findArticle(slug: string): Promise<BlogArticle | null> {
-  const staticMatch = BLOG_ARTICLES.find((a) => a.slug === slug);
-  if (staticMatch) return staticMatch;
-
   try {
     const res = await fetch(`${API_BASE}/content/cms/blog`, { cache: "no-store" });
     if (!res.ok) return null;
@@ -19,7 +16,16 @@ async function findArticle(slug: string): Promise<BlogArticle | null> {
       slug?: string;
       title: string;
       createdAt?: string;
-      data?: { category?: string; excerpt?: string; author?: string; readTime?: string; image?: string; content?: string };
+      data?: {
+        category?: string;
+        excerpt?: string;
+        author?: string;
+        authorRole?: string;
+        readTime?: string;
+        image?: string;
+        content?: string;
+        sections?: Array<{ heading?: string; body: string }>;
+      };
     }> = json?.data || [];
 
     const match = list.find(
@@ -27,6 +33,16 @@ async function findArticle(slug: string): Promise<BlogArticle | null> {
         (item.slug || item.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "")) === slug
     );
     if (!match) return null;
+
+    const sections =
+      Array.isArray(match.data?.sections) && match.data.sections.length > 0
+        ? match.data.sections.map((s) => ({ heading: s.heading || "", body: s.body }))
+        : match.data?.content
+        ? match.data.content
+            .split(/\n{2,}/)
+            .filter(Boolean)
+            .map((p) => ({ heading: "", body: p }))
+        : [];
 
     return {
       slug,
@@ -37,16 +53,11 @@ async function findArticle(slug: string): Promise<BlogArticle | null> {
         ? new Date(match.createdAt)
             .toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })
             .toUpperCase()
-        : "RECENT",
+        : "",
       readTime: match.data?.readTime || "4 MIN READ",
-      author: { name: match.data?.author || "MIVRA Team", role: "Editorial" },
-      image: match.data?.image || BLOG_ARTICLES[0].image,
-      sections: match.data?.content
-        ? match.data.content
-            .split(/\n{2,}/)
-            .filter(Boolean)
-            .map((p, i) => ({ heading: i === 0 ? "" : `Section ${i + 1}`, body: p }))
-        : [],
+      author: { name: match.data?.author || "MIVRA Team", role: match.data?.authorRole || "Editorial" },
+      image: match.data?.image || "",
+      sections,
     };
   } catch {
     return null;
@@ -76,7 +87,8 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
             {article.category}
           </span>
           <span className="text-[10px] tracking-widest text-gray-400">
-            {article.date} &bull; {article.readTime}
+            {article.date ? `${article.date} • ` : ""}
+            {article.readTime}
           </span>
         </div>
         <h1 className="font-cormorant font-normal text-4xl md:text-6xl tracking-wide mb-6 leading-[1.1]">
@@ -86,9 +98,11 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           By <span className="text-black font-semibold">{article.author.name}</span> — {article.author.role}
         </p>
 
-        <div className="w-full aspect-[16/9] bg-stone-100 rounded-sm mb-14 overflow-hidden">
-          <img src={article.image} alt={article.title} className="w-full h-full object-cover" />
-        </div>
+        {article.image && (
+          <div className="w-full aspect-[16/9] bg-stone-100 rounded-sm mb-14 overflow-hidden">
+            <img src={article.image} alt={article.title} className="w-full h-full object-cover" />
+          </div>
+        )}
 
         <div className="max-w-none space-y-8 text-gray-700 leading-relaxed">
           {article.excerpt && (

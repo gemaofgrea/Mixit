@@ -11,6 +11,7 @@ export interface CartItem {
   image?: string;
   shade?: string;
   size?: string;
+  maxStock?: number;
 }
 
 const CART_STORAGE_KEY = "mivra_cart_v1";
@@ -89,10 +90,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         const idx = prev.findIndex((i) => itemKey(i.id, i.shade, i.size) === key);
         if (idx >= 0) {
           const next = [...prev];
-          next[idx] = { ...next[idx], quantity: next[idx].quantity + quantity };
+          const cap = item.maxStock ?? next[idx].maxStock;
+          const desired = next[idx].quantity + quantity;
+          const clamped = cap != null && cap > 0 ? Math.min(desired, cap) : desired;
+          next[idx] = { ...next[idx], quantity: clamped, maxStock: cap };
           return next;
         }
-        return [...prev, { ...item, quantity }];
+        const initialQty =
+          item.maxStock != null && item.maxStock > 0 ? Math.min(quantity, item.maxStock) : quantity;
+        return [...prev, { ...item, quantity: initialQty }];
       });
       if (openDrawer) setIsCartOpen(true);
     },
@@ -112,7 +118,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setItems((prev) =>
-        prev.map((i) => (itemKey(i.id, i.shade, i.size) === key ? { ...i, quantity } : i))
+        prev.map((i) => {
+          if (itemKey(i.id, i.shade, i.size) !== key) return i;
+          const clamped = i.maxStock != null && i.maxStock > 0 ? Math.min(quantity, i.maxStock) : quantity;
+          return { ...i, quantity: clamped };
+        })
       );
     },
     []

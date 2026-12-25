@@ -11,48 +11,6 @@ import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useCurrency } from "@/context/CurrencyContext";
 
-const FALLBACK_RECOMMENDATIONS: Product[] = [
-  {
-    _id: "rec-cleanse",
-    name: "Hydrophilic Gel-Oil Cleanser",
-    description: "Dissolves makeup while respecting the lipid barrier.",
-    sellingPrice: 8,
-    mrpPrice: 12,
-    images: ["https://images.unsplash.com/photo-1608248597359-3a322bb15f8a?auto=format&fit=crop&w=600&q=80"],
-    category: "skincare",
-    subcategory: "FACE",
-    stock: 20,
-    ratings: 4.8,
-    numReviews: 42,
-  },
-  {
-    _id: "rec-treat",
-    name: "Niacinamide & Zinc Serum",
-    description: "Balances sebum and refines uneven texture.",
-    sellingPrice: 7,
-    mrpPrice: 11,
-    images: ["https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=600&q=80"],
-    category: "skincare",
-    subcategory: "FACE",
-    stock: 20,
-    ratings: 4.9,
-    numReviews: 68,
-  },
-  {
-    _id: "rec-hydrate",
-    name: "Barrier Recovery Cream",
-    description: "Ceramide-rich moisturizer for calm, resilient skin.",
-    sellingPrice: 11,
-    mrpPrice: 15,
-    images: ["https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=600&q=80"],
-    category: "skincare",
-    subcategory: "FACE",
-    stock: 20,
-    ratings: 4.8,
-    numReviews: 53,
-  },
-];
-
 export default function SkinAnalysisPage() {
   const { addItem } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
@@ -61,7 +19,7 @@ export default function SkinAnalysisPage() {
   const [step, setStep] = useState(0);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [answers, setAnswers] = useState<Record<number, string>>({});
-  const [recommendations, setRecommendations] = useState<Product[]>(FALLBACK_RECOMMENDATIONS);
+  const [recommendations, setRecommendations] = useState<Product[]>([]);
 
   const [cmsRules, setCmsRules] = useState<Array<{ title: string; data?: { keyword?: string; advice?: string } }>>([]);
 
@@ -96,12 +54,10 @@ export default function SkinAnalysisPage() {
         setRecommendations(res.data.slice(0, 3));
       } else {
         const allRes = await productApi.getProducts({ limit: 3, sort: "rating" });
-        if (allRes?.data && allRes.data.length > 0) {
-          setRecommendations(allRes.data.slice(0, 3));
-        }
+        setRecommendations((allRes?.data || []).slice(0, 3));
       }
     } catch {
-      setRecommendations(FALLBACK_RECOMMENDATIONS);
+      setRecommendations([]);
     }
   };
 
@@ -326,82 +282,98 @@ export default function SkinAnalysisPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-              {recommendations.map((product, idx) => {
-                const liked = isWishlisted(product._id);
-                return (
-                  <div key={product._id} className="group flex flex-col h-full">
-                    <span className="text-[10px] font-bold tracking-widest uppercase text-gray-400 mb-3">
-                      {stepLabels[idx] || `STEP ${idx + 1}`}
-                    </span>
-                    <Link
-                      href={`/product?id=${product._id}`}
-                      className="block w-full aspect-square bg-[#F5F5F5] mb-4 rounded-sm relative overflow-hidden"
-                    >
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          toggleWishlist(product);
-                        }}
-                        aria-label="Toggle wishlist"
-                        className="absolute top-4 right-4 z-10 text-gray-400 hover:text-red-500 bg-white/80 rounded-full p-2 cursor-pointer"
-                      >
-                        <Heart className={`w-4 h-4 ${liked ? "fill-red-500 text-red-500" : ""}`} strokeWidth={1.5} />
-                      </button>
-                      {product.images?.[0] && (
-                        <img
-                          src={product.images[0]}
-                          alt={product.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                      )}
-                    </Link>
-                    <div className="flex justify-between items-start mt-auto">
-                      <div>
-                        <h3 className="text-sm font-medium mb-1 line-clamp-1">{product.name}</h3>
-                        <div className="flex items-center gap-1 mb-2">
-                          <Star className="w-3 h-3 fill-[#111111] text-[#111111]" />
-                          <span className="text-[11px] font-semibold">{product.ratings ?? 0}</span>
+            {recommendations.length === 0 ? (
+              <div className="text-center py-12 border border-gray-200 rounded-sm max-w-2xl mx-auto">
+                <p className="text-sm text-gray-500 mb-6">
+                  No matching products are available in the catalog yet. Browse the full shop once inventory is added.
+                </p>
+                <Link
+                  href="/shop"
+                  className="inline-block bg-[#1D1D1D] text-white px-10 py-3.5 rounded-full text-[10px] font-semibold tracking-widest hover:bg-black transition-colors uppercase"
+                >
+                  EXPLORE SHOP
+                </Link>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
+                  {recommendations.map((product, idx) => {
+                    const liked = isWishlisted(product._id);
+                    return (
+                      <div key={product._id} className="group flex flex-col h-full">
+                        <span className="text-[10px] font-bold tracking-widest uppercase text-gray-400 mb-3">
+                          {stepLabels[idx] || `STEP ${idx + 1}`}
+                        </span>
+                        <Link
+                          href={`/product?id=${product._id}`}
+                          className="block w-full aspect-square bg-[#F5F5F5] mb-4 rounded-sm relative overflow-hidden"
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              toggleWishlist(product);
+                            }}
+                            aria-label="Toggle wishlist"
+                            className="absolute top-4 right-4 z-10 text-gray-400 hover:text-red-500 bg-white/80 rounded-full p-2 cursor-pointer"
+                          >
+                            <Heart className={`w-4 h-4 ${liked ? "fill-red-500 text-red-500" : ""}`} strokeWidth={1.5} />
+                          </button>
+                          {product.images?.[0] && (
+                            <img
+                              src={product.images[0]}
+                              alt={product.name}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                            />
+                          )}
+                        </Link>
+                        <div className="flex justify-between items-start mt-auto">
+                          <div>
+                            <h3 className="text-sm font-medium mb-1 line-clamp-1">{product.name}</h3>
+                            <div className="flex items-center gap-1 mb-2">
+                              <Star className="w-3 h-3 fill-[#111111] text-[#111111]" />
+                              <span className="text-[11px] font-semibold">{product.ratings ?? 0}</span>
+                            </div>
+                            <p className="text-sm font-semibold text-gray-800">{formatPrice(product.sellingPrice)}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              addItem(
+                                {
+                                  id: product._id,
+                                  name: product.name,
+                                  price: product.sellingPrice,
+                                  mrpPrice: product.mrpPrice,
+                                  image: product.images?.[0],
+                                },
+                                1,
+                                true
+                              )
+                            }
+                            aria-label={`Add ${product.name} to bag`}
+                            className="text-black hover:bg-black hover:text-white p-2 border border-gray-200 rounded-full hover:border-black transition-colors self-end mt-2 cursor-pointer"
+                          >
+                            <ShoppingBag className="w-4 h-4" strokeWidth={1.5} />
+                          </button>
                         </div>
-                        <p className="text-sm font-semibold text-gray-800">{formatPrice(product.sellingPrice)}</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          addItem(
-                            {
-                              id: product._id,
-                              name: product.name,
-                              price: product.sellingPrice,
-                              mrpPrice: product.mrpPrice,
-                              image: product.images?.[0],
-                            },
-                            1,
-                            true
-                          )
-                        }
-                        aria-label={`Add ${product.name} to bag`}
-                        className="text-black hover:bg-black hover:text-white p-2 border border-gray-200 rounded-full hover:border-black transition-colors self-end mt-2 cursor-pointer"
-                      >
-                        <ShoppingBag className="w-4 h-4" strokeWidth={1.5} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                    );
+                  })}
+                </div>
 
-            <div className="mt-16 text-center">
-              <button
-                type="button"
-                onClick={handleAddAllToCart}
-                className="bg-[#1D1D1D] text-white px-12 py-4 rounded-full text-[10px] font-semibold tracking-widest hover:bg-black transition-colors uppercase cursor-pointer"
-              >
-                ADD ALL TO CART ({formatPrice(totalPrice)})
-              </button>
-            </div>
+                <div className="mt-16 text-center">
+                  <button
+                    type="button"
+                    onClick={handleAddAllToCart}
+                    className="bg-[#1D1D1D] text-white px-12 py-4 rounded-full text-[10px] font-semibold tracking-widest hover:bg-black transition-colors uppercase cursor-pointer"
+                  >
+                    ADD ALL TO CART ({formatPrice(totalPrice)})
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
       </main>
