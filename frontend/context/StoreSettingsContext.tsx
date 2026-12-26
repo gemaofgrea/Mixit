@@ -14,6 +14,9 @@ export interface PublicStoreSettings {
   enableCod: boolean;
   enableUpi: boolean;
   enableCard: boolean;
+  pointsPerDollarEarned: number;
+  pointsPerDollarRedeemed: number;
+  loyaltySignupBonus: number;
 }
 
 export const DEFAULT_STORE_SETTINGS: PublicStoreSettings = {
@@ -27,6 +30,9 @@ export const DEFAULT_STORE_SETTINGS: PublicStoreSettings = {
   enableCod: true,
   enableUpi: true,
   enableCard: true,
+  pointsPerDollarEarned: 1,
+  pointsPerDollarRedeemed: 20,
+  loyaltySignupBonus: 50,
 };
 
 const StoreSettingsContext = createContext<{ settings: PublicStoreSettings }>({

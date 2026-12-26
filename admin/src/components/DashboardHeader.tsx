@@ -4,7 +4,15 @@ import { Calendar, Download, Plus } from "lucide-react";
 import Link from "next/link";
 import { DashboardData } from "@/features/admin/api/adminApi";
 
-export default function DashboardHeader({ dashboard }: { dashboard?: DashboardData | null }) {
+export default function DashboardHeader({
+  dashboard,
+  range = "6m",
+  onRangeChange,
+}: {
+  dashboard?: DashboardData | null;
+  range?: "3m" | "6m" | "12m";
+  onRangeChange?: (next: "3m" | "6m" | "12m") => void;
+}) {
   const handleExport = () => {
     if (!dashboard) return;
     const rows = [
@@ -16,7 +24,7 @@ export default function DashboardHeader({ dashboard }: { dashboard?: DashboardDa
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "mivra-dashboard-report.csv";
+    a.download = `mivra-dashboard-${range}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -31,9 +39,18 @@ export default function DashboardHeader({ dashboard }: { dashboard?: DashboardDa
       </div>
 
       <div className="flex items-center gap-3">
-        <div className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-[#e4e7ec] rounded-xl text-sm font-semibold text-zinc-700 shadow-sm">
+        <div className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-[#e4e7ec] rounded-xl text-sm font-semibold text-zinc-700 shadow-sm">
           <Calendar className="w-4 h-4 text-zinc-400" />
-          <span>Last 6 Months</span>
+          <select
+            value={range}
+            onChange={(e) => onRangeChange?.(e.target.value as "3m" | "6m" | "12m")}
+            className="bg-transparent focus:outline-none text-xs font-bold cursor-pointer"
+            aria-label="Dashboard date range"
+          >
+            <option value="3m">Last 3 Months</option>
+            <option value="6m">Last 6 Months</option>
+            <option value="12m">Last 12 Months</option>
+          </select>
         </div>
 
         <button

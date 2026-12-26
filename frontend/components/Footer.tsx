@@ -5,9 +5,11 @@ import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { contentApi } from "@/lib/api";
 import { useCurrency, CurrencyCode } from "@/context/CurrencyContext";
+import { useStoreSettings } from "@/context/StoreSettingsContext";
 
 export default function Footer() {
   const { currency, setCurrency } = useCurrency();
+  const { settings } = useStoreSettings();
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -171,8 +173,16 @@ export default function Footer() {
               <option value="GBP">GBP (£)</option>
             </select>
             <p className="text-[10px] font-medium text-gray-500">
-              © 2026 MIVRA. All rights reserved
+              © 2026 {settings.storeName}. All rights reserved
             </p>
+            {settings.supportEmail && (
+              <a
+                href={`mailto:${settings.supportEmail}`}
+                className="text-[10px] text-gray-400 hover:text-black transition-colors"
+              >
+                {settings.supportEmail}
+              </a>
+            )}
           </div>
         </div>
       </div>

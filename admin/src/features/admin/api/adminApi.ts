@@ -37,6 +37,9 @@ export interface AdminOrder {
   status: "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled";
   deliveryMethod?: string;
   deliveryDate?: string;
+  trackingNumber?: string;
+  courier?: string;
+  shippedAt?: string;
   createdAt: string;
   items: Array<{
     productId?: { name?: string; images?: string[] } | string;
@@ -69,6 +72,8 @@ export interface AdminReview {
   rating: number;
   comment: string;
   isVerifiedPurchase?: boolean;
+  adminReply?: string;
+  adminRepliedAt?: string;
   createdAt: string;
   product?: { _id: string; name: string; slug?: string; images?: string[] };
 }
@@ -92,12 +97,37 @@ export interface AdminTicket {
   userId?: { firstName?: string; lastName?: string; email?: string };
 }
 
+export type SubmissionStatus =
+  | "Pending"
+  | "Confirmed"
+  | "In Review"
+  | "Approved"
+  | "Replied"
+  | "Completed"
+  | "Rejected"
+  | "Archived";
+
 export interface AdminSubmission {
   _id: string;
   type: string;
   name?: string;
   email?: string;
   data: Record<string, unknown>;
+  status?: SubmissionStatus;
+  adminNotes?: string;
+  createdAt: string;
+}
+
+export interface PromoCode {
+  _id: string;
+  code: string;
+  label: string;
+  percent: number;
+  minOrderAmount: number;
+  usageLimit?: number | null;
+  usedCount: number;
+  expiresAt?: string | null;
+  isActive: boolean;
   createdAt: string;
 }
 
@@ -112,6 +142,9 @@ export interface StoreSettings {
   enableCod: boolean;
   enableUpi: boolean;
   enableCard: boolean;
+  pointsPerDollarEarned?: number;
+  pointsPerDollarRedeemed?: number;
+  loyaltySignupBonus?: number;
 }
 
 export type CmsKind = "blog" | "service" | "faq" | "skin-rule" | "store" | "job";
@@ -128,8 +161,8 @@ export interface CmsEntry {
 }
 
 export const adminApi = {
-  getDashboard: async (): Promise<DashboardData> => {
-    const res = await apiClient.get<{ data: DashboardData }>("/admin/dashboard");
+  getDashboard: async (range: "3m" | "6m" | "12m" = "6m"): Promise<DashboardData> => {
+    const res = await apiClient.get<{ data: DashboardData }>("/admin/dashboard", { params: { range } });
     return res.data.data;
   },
 
@@ -141,20 +174,36 @@ export const adminApi = {
     return res.data;
   },
 
-  updateOrderStatus: async (orderId: string, status: AdminOrder["status"]) => {
-    const res = await apiClient.patch<{ message: string; order: AdminOrder }>("/order/status", {
-      orderId,
-      status,
-    });
+  updateOrderStatus: async (
+    orderId: string,
+    payload: { status?: AdminOrder["status"]; trackingNumber?: string; courier?: string } | AdminOrder["status"]
+  ) => {
+    const body = typeof payload === "string" ? { orderId, status: payload } : { orderId, ...payload };
+    const res = await apiClient.patch<{ message: string; order: AdminOrder }>("/order/status", body);
     return res.data;
   },
 
-  getUsers: async (params?: { firstName?: string; page?: number; limit?: number }) => {
+  getUsers: async (params?: { firstName?: string; search?: string; page?: number; limit?: number }) => {
     const res = await apiClient.get<{
       users: AdminUser[];
       pagination: { totalUsers: number; currentPage: number; hasMore: boolean };
     }>("/admin/users", { params });
     return res.data;
+  },
+
+  adjustUserLoyalty: async (
+    userId: string,
+    payload: { delta?: number; setPoints?: number; isLoyaltyMember?: boolean }
+  ) => {
+    const res = await apiClient.patch<{ message: string; user: AdminUser }>(`/admin/users/${userId}/loyalty`, payload);
+    return res.data;
+  },
+
+  getUserOrders: async (userId: string) => {
+    const res = await apiClient.get<{
+      data: Array<{ _id: string; amount: number; status: string; createdAt: string; items?: unknown[]; trackingNumber?: string; courier?: string }>;
+    }>(`/admin/users/${userId}/orders`);
+    return res.data.data;
   },
 
   toggleBanUser: async (userId: string) => {
@@ -164,6 +213,11 @@ export const adminApi = {
 
   getReviews: async () => {
     const res = await apiClient.get<{ data: AdminReview[] }>("/admin/reviews");
+    return res.data.data;
+  },
+
+  replyReview: async (reviewId: string, reply: string) => {
+    const res = await apiClient.patch<{ message: string; data: AdminReview }>(`/admin/reviews/${reviewId}/reply`, { reply });
     return res.data.data;
   },
 
@@ -198,8 +252,33 @@ export const adminApi = {
     return res.data.data;
   },
 
+  updateSubmission: async (id: string, payload: { status?: SubmissionStatus; adminNotes?: string }) => {
+    const res = await apiClient.patch<{ message: string; data: AdminSubmission }>(`/content/admin/submissions/${id}`, payload);
+    return res.data.data;
+  },
+
   deleteSubmission: async (id: string) => {
     const res = await apiClient.delete<{ message: string }>(`/content/admin/submissions/${id}`);
+    return res.data;
+  },
+
+  getPromos: async (): Promise<PromoCode[]> => {
+    const res = await apiClient.get<{ data: PromoCode[] }>("/content/admin/promos");
+    return res.data.data;
+  },
+
+  createPromo: async (payload: Partial<PromoCode>) => {
+    const res = await apiClient.post<{ message: string; data: PromoCode }>("/content/admin/promos", payload);
+    return res.data.data;
+  },
+
+  updatePromo: async (id: string, payload: Partial<PromoCode>) => {
+    const res = await apiClient.put<{ message: string; data: PromoCode }>(`/content/admin/promos/${id}`, payload);
+    return res.data.data;
+  },
+
+  deletePromo: async (id: string) => {
+    const res = await apiClient.delete<{ message: string }>(`/content/admin/promos/${id}`);
     return res.data;
   },
 

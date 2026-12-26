@@ -87,13 +87,14 @@ export default function CheckoutModal({ isOpen, onClose }: { isOpen: boolean; on
 
   if (!isOpen) return null;
 
+  const pointsPerDollar = Math.max(1, Number(settings.pointsPerDollarRedeemed ?? 20));
   const availablePoints = user?.loyaltyPoints ?? 0;
   const maxRedeemablePoints = Math.min(
-    Math.floor(availablePoints / 20) * 20,
-    Math.floor(total) * 20
+    Math.floor(availablePoints / pointsPerDollar) * pointsPerDollar,
+    Math.floor(total) * pointsPerDollar
   );
   const pointsToRedeem = redeemEnabled ? maxRedeemablePoints : 0;
-  const pointsDiscount = Math.round((pointsToRedeem / 20) * 100) / 100;
+  const pointsDiscount = Math.round((pointsToRedeem / pointsPerDollar) * 100) / 100;
   const payableAfterPoints = Math.max(0, Math.round((total - pointsDiscount) * 100) / 100);
 
   const freeThreshold = Number(settings.freeShippingThreshold ?? 50);

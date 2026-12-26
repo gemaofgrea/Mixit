@@ -31,6 +31,12 @@ const SubmissionSchema = new mongoose.Schema(
     email: { type: String, trim: true, lowercase: true },
     name: { type: String, trim: true },
     data: { type: mongoose.Schema.Types.Mixed, default: {} },
+    status: {
+      type: String,
+      enum: ["Pending", "Confirmed", "In Review", "Approved", "Replied", "Completed", "Rejected", "Archived"],
+      default: "Pending",
+    },
+    adminNotes: { type: String, trim: true, default: "" },
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

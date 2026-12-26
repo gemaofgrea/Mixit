@@ -126,6 +126,23 @@ const OrderSchema = new mongoose.Schema(
       default: "pending",
       required: true,
     },
+
+    trackingNumber: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    courier: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    shippedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );

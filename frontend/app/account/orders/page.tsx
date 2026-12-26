@@ -295,6 +295,12 @@ export default function MyOrders() {
                     <p className="text-xs text-gray-600 font-light uppercase tracking-wider">
                       {order.deliveryMethod === "express" ? "Express Delivery" : "Standard Delivery"}
                     </p>
+                    {order.trackingNumber && (
+                      <p className="text-[11px] text-black font-mono mt-1.5">
+                        {order.courier ? `${order.courier}: ` : ""}
+                        {order.trackingNumber}
+                      </p>
+                    )}
                   </div>
                 </div>
 

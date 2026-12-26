@@ -33,6 +33,7 @@ export default function CartDrawer({
   const { formatPrice } = useCurrency();
   const { settings } = useStoreSettings();
   const [promoInput, setPromoInput] = useState("");
+  const [applyingPromo, setApplyingPromo] = useState(false);
 
   if (!isOpen) return null;
 
@@ -40,10 +41,14 @@ export default function CartDrawer({
   const remainingForFreeShipping = Math.max(0, Math.round((threshold - total) * 100) / 100);
   const freeShippingProgress = threshold > 0 ? Math.min(100, Math.round((total / threshold) * 100)) : 100;
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (applyPromo(promoInput)) {
-      setPromoInput("");
+    setApplyingPromo(true);
+    try {
+      const ok = await applyPromo(promoInput);
+      if (ok) setPromoInput("");
+    } finally {
+      setApplyingPromo(false);
     }
   };
 
@@ -202,14 +207,15 @@ export default function CartDrawer({
                       type="text"
                       value={promoInput}
                       onChange={(e) => setPromoInput(e.target.value)}
-                      placeholder="PROMO CODE (MIVRA10)"
+                      placeholder="PROMO CODE"
                       className="w-full bg-transparent outline-none text-[10px] tracking-widest uppercase placeholder:text-gray-400"
                     />
                     <button
                       type="submit"
-                      className="text-[10px] font-bold tracking-widest uppercase hover:opacity-60 cursor-pointer shrink-0"
+                      disabled={applyingPromo}
+                      className="text-[10px] font-bold tracking-widest uppercase hover:opacity-60 cursor-pointer shrink-0 disabled:opacity-40"
                     >
-                      APPLY
+                      {applyingPromo ? "..." : "APPLY"}
                     </button>
                   </div>
                 )}

@@ -3,15 +3,11 @@ import Order from "../models/order.js";
 import Product from "../models/product.js";
 import User from "../models/user.js";
 import { StoreSetting } from "../models/submission.js";
+import PromoCode from "../models/promoCode.js";
 import { calculateTrend } from "../utils/calculateTrend.js";
 
-const PROMO_PERCENTS = {
-  MIVRA10: 10,
-  GLOW15: 15,
-  SAVE20: 20,
-};
-
-const POINTS_PER_DOLLAR = 20; // 200 pts = $10 off
+const DEFAULT_POINTS_PER_DOLLAR_REDEEM = 20; // 20 pts = $1 off
+const DEFAULT_POINTS_EARN_RATE = 1; // 1 pt per $1 spent
 
 const createOrder = async (req, res) => {
   try {
@@ -53,30 +49,52 @@ const createOrder = async (req, res) => {
       });
     }
 
+    // Read store configuration from StoreSetting (with safe defaults)
+    const settingsDoc = await StoreSetting.findOne({ key: "store_config" }).lean();
+    const cfg = settingsDoc?.value || {};
+    const pointsPerDollarRedeem = Math.max(
+      1,
+      Number(cfg.pointsPerDollarRedeemed ?? DEFAULT_POINTS_PER_DOLLAR_REDEEM)
+    );
+    const pointsEarnRate = Math.max(
+      0,
+      Number(cfg.pointsPerDollarEarned ?? DEFAULT_POINTS_EARN_RATE)
+    );
+
     const codeKey = String(promoCode || "").trim().toUpperCase();
-    const discountPct = PROMO_PERCENTS[codeKey] || 0;
+    let appliedPromoDoc = null;
+    let discountPct = 0;
+    if (codeKey) {
+      const promo = await PromoCode.findOne({ code: codeKey, isActive: true });
+      if (
+        promo &&
+        (!promo.expiresAt || promo.expiresAt > new Date()) &&
+        (promo.usageLimit == null || promo.usedCount < promo.usageLimit) &&
+        computedSubtotal >= (promo.minOrderAmount || 0)
+      ) {
+        appliedPromoDoc = promo;
+        discountPct = promo.percent;
+      }
+    }
     const promoDiscount = Math.round(((computedSubtotal * discountPct) / 100) * 100) / 100;
     const afterPromo = Math.max(0, computedSubtotal - promoDiscount);
 
-    // Loyalty points redemption (20 pts = $1 off)
+    // Loyalty points redemption
     let actualRedeemedPoints = 0;
     let pointsDiscount = 0;
     const requestedPts = Math.max(0, Math.floor(Number(redeemPoints) || 0));
     if (requestedPts > 0) {
       const userDoc = await User.findById(userId).select("loyaltyPoints");
       const availablePts = Math.max(0, Number(userDoc?.loyaltyPoints || 0));
-      const maxPtsForOrder = Math.floor(afterPromo) * POINTS_PER_DOLLAR;
+      const maxPtsForOrder = Math.floor(afterPromo) * pointsPerDollarRedeem;
       const cappedPts = Math.min(requestedPts, availablePts, maxPtsForOrder);
-      actualRedeemedPoints = Math.floor(cappedPts / POINTS_PER_DOLLAR) * POINTS_PER_DOLLAR;
-      pointsDiscount = Math.round((actualRedeemedPoints / POINTS_PER_DOLLAR) * 100) / 100;
+      actualRedeemedPoints = Math.floor(cappedPts / pointsPerDollarRedeem) * pointsPerDollarRedeem;
+      pointsDiscount = Math.round((actualRedeemedPoints / pointsPerDollarRedeem) * 100) / 100;
     }
 
     const totalDiscount = Math.round((promoDiscount + pointsDiscount) * 100) / 100;
     const afterDiscount = Math.max(0, Math.round((afterPromo - pointsDiscount) * 100) / 100);
 
-    // Read shipping configuration from StoreSetting (with safe defaults)
-    const settingsDoc = await StoreSetting.findOne({ key: "store_config" }).lean();
-    const cfg = settingsDoc?.value || {};
     const freeThreshold = Number(cfg.freeShippingThreshold ?? 50);
     const stdFee = Number(cfg.standardShippingFee ?? 5);
     const expFee = Number(cfg.expressShippingFee ?? 15);
@@ -85,7 +103,7 @@ const createOrder = async (req, res) => {
     const shippingFee = method === "express" ? expFee : afterDiscount >= freeThreshold ? 0 : stdFee;
     const computedTotal = Math.round((afterDiscount + shippingFee) * 100) / 100;
     const daysToAdd = method === "express" ? 2 : 5;
-    const earnedPoints = Math.floor(afterDiscount);
+    const earnedPoints = Math.floor(afterDiscount * pointsEarnRate);
 
     const order = await Order.create({
       userId,
@@ -100,12 +118,15 @@ const createOrder = async (req, res) => {
       deliveryDate: new Date(Date.now() + daysToAdd * 24 * 60 * 60 * 1000),
     });
 
-    // Decrement product stock & apply net loyalty points delta
+    // Decrement product stock, increment promo usage & apply net loyalty points delta
     const netPointsDelta = earnedPoints - actualRedeemedPoints;
     await Promise.all([
       ...enrichedItems.map((it) =>
         Product.findByIdAndUpdate(it.productId, { $inc: { stock: -it.quantity } })
       ),
+      appliedPromoDoc
+        ? PromoCode.findByIdAndUpdate(appliedPromoDoc._id, { $inc: { usedCount: 1 } }).catch(() => null)
+        : Promise.resolve(),
       netPointsDelta !== 0
         ? User.findByIdAndUpdate(userId, [
             {
@@ -200,14 +221,14 @@ const updateOrderStatus = async (req, res) => {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    const { orderId, status } = req.body;
-    if (!orderId || !status) {
-      return res.status(400).json({ message: "Missing required fields!" });
+    const { orderId, status, trackingNumber, courier } = req.body;
+    if (!orderId) {
+      return res.status(400).json({ message: "Missing required orderId!" });
     }
     if (!mongoose.Types.ObjectId.isValid(orderId)) {
       return res.status(400).json({ message: "Invalid order ID" });
     }
-    if (!ALLOWED_ORDER_STATUSES.includes(status)) {
+    if (status && !ALLOWED_ORDER_STATUSES.includes(status)) {
       return res.status(400).json({ message: `Invalid status '${status}'` });
     }
 
@@ -215,15 +236,23 @@ const updateOrderStatus = async (req, res) => {
     if (!existing) {
       return res.status(404).json({ message: "Order not found" });
     }
-    if (existing.status === status) {
-      return res.status(200).json({ message: "Order status unchanged", order: existing });
-    }
-    if (existing.status === "cancelled") {
+    if (status && existing.status === "cancelled" && status !== "cancelled") {
       return res.status(400).json({ message: "Cannot change status of an already cancelled order" });
     }
 
     const prevStatus = existing.status;
-    existing.status = status;
+    if (status) {
+      existing.status = status;
+      if (status === "shipped" && !existing.shippedAt) {
+        existing.shippedAt = new Date();
+      }
+    }
+    if (trackingNumber !== undefined) {
+      existing.trackingNumber = String(trackingNumber).trim();
+    }
+    if (courier !== undefined) {
+      existing.courier = String(courier).trim();
+    }
     await existing.save();
 
     // If admin cancels the order, restore stock & reverse net loyalty points once

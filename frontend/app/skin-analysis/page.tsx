@@ -20,6 +20,7 @@ export default function SkinAnalysisPage() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [recommendations, setRecommendations] = useState<Product[]>([]);
+  const [matchedAdvice, setMatchedAdvice] = useState<string>("");
 
   const [cmsRules, setCmsRules] = useState<Array<{ title: string; data?: { keyword?: string; advice?: string } }>>([]);
 
@@ -36,6 +37,7 @@ export default function SkinAnalysisPage() {
     try {
       const concern = (finalAnswers[1] || "").toLowerCase();
       const matchedRule = cmsRules.find((r) => concern.includes(r.title.toLowerCase()));
+      setMatchedAdvice(matchedRule?.data?.advice || "");
       const keyword =
         matchedRule?.data?.keyword ||
         (concern.includes("acne")
@@ -270,6 +272,11 @@ export default function SkinAnalysisPage() {
               <p className="text-xs font-bold tracking-widest uppercase text-gray-500 mb-3">
                 Profile: {diagnosis.skinType} &bull; Primary Focus: {diagnosis.primaryConcern}
               </p>
+              {matchedAdvice && (
+                <p className="text-sm text-gray-600 max-w-xl mx-auto mb-4 leading-relaxed bg-[#F8F9F8] border border-gray-100 rounded-sm px-5 py-3">
+                  {matchedAdvice}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => {

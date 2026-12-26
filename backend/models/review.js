@@ -36,6 +36,15 @@ const ReviewSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Product",
     },
+    adminReply: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    adminRepliedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );

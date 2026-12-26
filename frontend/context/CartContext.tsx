@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
+import { apiRequest } from "@/lib/api";
 
 export interface CartItem {
   id: string;
@@ -14,12 +15,14 @@ export interface CartItem {
   maxStock?: number;
 }
 
+interface AppliedPromo {
+  code: string;
+  label: string;
+  percent: number;
+  minOrderAmount: number;
+}
+
 const CART_STORAGE_KEY = "mivra_cart_v1";
-const PROMO_CODES: Record<string, { label: string; percent: number }> = {
-  MIVRA10: { label: "10% off your order", percent: 10 },
-  GLOW15: { label: "15% welcome discount", percent: 15 },
-  SAVE20: { label: "20% VIP reward", percent: 20 },
-};
 
 export const FREE_SHIPPING_THRESHOLD = 50;
 
@@ -41,7 +44,7 @@ interface CartContextType {
   addItem: (item: Omit<CartItem, "quantity">, quantity?: number, openDrawer?: boolean) => void;
   removeItem: (id: string, shade?: string, size?: string) => void;
   updateQuantity: (id: string, quantity: number, shade?: string, size?: string) => void;
-  applyPromo: (code: string) => boolean;
+  applyPromo: (code: string) => Promise<boolean>;
   clearPromo: () => void;
   clearCart: () => void;
 }
@@ -55,7 +58,7 @@ function itemKey(id: string, shade?: string, size?: string) {
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
-  const [promoCode, setPromoCode] = useState<string | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<AppliedPromo | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -82,6 +85,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       // ignore quota errors
     }
   }, [items, hydrated]);
+
+  const totalItems = useMemo(() => items.reduce((sum, i) => sum + i.quantity, 0), [items]);
+  const subtotal = useMemo(
+    () => Math.round(items.reduce((sum, i) => sum + i.price * i.quantity, 0) * 100) / 100,
+    [items]
+  );
 
   const addItem = useCallback(
     (item: Omit<CartItem, "quantity">, quantity = 1, openDrawer = false) => {
@@ -128,29 +137,40 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const applyPromo = useCallback((rawCode: string) => {
-    const code = rawCode.trim().toUpperCase();
-    if (!code) {
-      setPromoError("Enter a promo code.");
-      return false;
-    }
-    if (!PROMO_CODES[code]) {
-      setPromoError("Invalid promo code. Try MIVRA10 or GLOW15.");
-      return false;
-    }
-    setPromoCode(code);
-    setPromoError(null);
-    return true;
-  }, []);
+  const applyPromo = useCallback(
+    async (rawCode: string) => {
+      const code = rawCode.trim().toUpperCase();
+      if (!code) {
+        setPromoError("Enter a promo code.");
+        return false;
+      }
+      try {
+        const res = await apiRequest<{ data: AppliedPromo }>(
+          `/content/promos/validate?code=${encodeURIComponent(code)}&subtotal=${subtotal}`
+        );
+        if (res?.data) {
+          setAppliedPromo(res.data);
+          setPromoError(null);
+          return true;
+        }
+        setPromoError("Invalid promo code.");
+        return false;
+      } catch (err: unknown) {
+        setPromoError(err instanceof Error ? err.message : "Invalid promo code.");
+        return false;
+      }
+    },
+    [subtotal]
+  );
 
   const clearPromo = useCallback(() => {
-    setPromoCode(null);
+    setAppliedPromo(null);
     setPromoError(null);
   }, []);
 
   const clearCart = useCallback(() => {
     setItems([]);
-    setPromoCode(null);
+    setAppliedPromo(null);
     setPromoError(null);
   }, []);
 
@@ -162,15 +182,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const closeCheckout = useCallback(() => setIsCheckoutOpen(false), []);
 
-  const totalItems = useMemo(() => items.reduce((sum, i) => sum + i.quantity, 0), [items]);
-  const subtotal = useMemo(
-    () => Math.round(items.reduce((sum, i) => sum + i.price * i.quantity, 0) * 100) / 100,
-    [items]
-  );
+  const promoCode = appliedPromo?.code || null;
   const discount = useMemo(() => {
-    if (!promoCode || !PROMO_CODES[promoCode]) return 0;
-    return Math.round(((subtotal * PROMO_CODES[promoCode].percent) / 100) * 100) / 100;
-  }, [subtotal, promoCode]);
+    if (!appliedPromo || subtotal < (appliedPromo.minOrderAmount || 0)) return 0;
+    return Math.round(((subtotal * appliedPromo.percent) / 100) * 100) / 100;
+  }, [subtotal, appliedPromo]);
   const total = useMemo(() => Math.max(0, Math.round((subtotal - discount) * 100) / 100), [subtotal, discount]);
   const remainingForFreeShipping = useMemo(
     () => Math.max(0, Math.round((FREE_SHIPPING_THRESHOLD - total) * 100) / 100),
@@ -232,4 +248,3 @@ export function useCart() {
   if (!ctx) throw new Error("useCart must be used within a CartProvider");
   return ctx;
 }
-

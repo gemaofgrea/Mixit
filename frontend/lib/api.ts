@@ -63,6 +63,8 @@ export interface ProductReview {
   rating: number;
   comment: string;
   isVerifiedPurchase?: boolean;
+  adminReply?: string;
+  adminRepliedAt?: string;
   createdAt: string;
 }
 

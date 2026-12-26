@@ -5,8 +5,10 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Check } from "lucide-react";
 import { contentApi } from "@/lib/api";
+import { useStoreSettings } from "@/context/StoreSettingsContext";
 
 export default function ContactPage() {
+  const { settings } = useStoreSettings();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -38,9 +40,17 @@ export default function ContactPage() {
     <div className="min-h-screen bg-[#FAFAFA] text-[#111111] flex flex-col">
       <Header />
       <main className="flex-grow max-w-4xl mx-auto w-full px-4 md:px-8 pt-24 pb-32">
-        <h1 className="font-cormorant font-normal text-5xl md:text-6xl tracking-wide text-center mb-16">
+        <h1 className="font-cormorant font-normal text-5xl md:text-6xl tracking-wide text-center mb-4">
           CONTACT US
         </h1>
+        {settings.supportEmail && (
+          <p className="text-center text-xs text-gray-500 tracking-widest uppercase mb-14">
+            Concierge:{" "}
+            <a href={`mailto:${settings.supportEmail}`} className="text-black underline">
+              {settings.supportEmail}
+            </a>
+          </p>
+        )}
 
         <div className="bg-white p-8 md:p-16 rounded-sm shadow-sm border border-gray-100">
           {submitted ? (

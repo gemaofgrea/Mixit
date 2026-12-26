@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Search, Eye, X, Printer } from "lucide-react";
+import { Search, Eye, X, Printer, Download, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi, AdminOrder } from "@/features/admin/api/adminApi";
 
@@ -23,6 +23,59 @@ export default function OrdersPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [courierDraft, setCourierDraft] = useState("");
+  const [trackingDraft, setTrackingDraft] = useState("");
+
+  const openOrder = (order: AdminOrder) => {
+    setSelectedOrder(order);
+    setCourierDraft(order.courier || "");
+    setTrackingDraft(order.trackingNumber || "");
+  };
+
+  const handleSaveTracking = async () => {
+    if (!selectedOrder) return;
+    setUpdatingId(selectedOrder._id);
+    try {
+      const res = await adminApi.updateOrderStatus(selectedOrder._id, {
+        courier: courierDraft.trim(),
+        trackingNumber: trackingDraft.trim(),
+      });
+      setOrders((prev) => prev.map((o) => (o._id === selectedOrder._id ? res.order : o)));
+      setSelectedOrder(res.order);
+      toast.success("Tracking details saved");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to save tracking");
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (orders.length === 0) return;
+    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = [
+      ["OrderID", "Customer", "Email", "Amount", "Status", "Courier", "Tracking", "Date"].join(","),
+      ...orders.map((o) =>
+        [
+          esc(o._id),
+          esc(o.recipient?.name),
+          esc(o.recipient?.email),
+          esc(o.amount),
+          esc(o.status),
+          esc(o.courier || ""),
+          esc(o.trackingNumber || ""),
+          esc(new Date(o.createdAt).toISOString()),
+        ].join(",")
+      ),
+    ];
+    const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "mivra-orders.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const loadOrders = useCallback(async () => {
     setIsLoading(true);
@@ -67,8 +120,16 @@ export default function OrdersPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-[#1f2120] tracking-tight">Orders &amp; Fulfillment</h1>
-          <p className="text-sm font-medium text-zinc-500 mt-1">Manage live customer orders and fulfillment status.</p>
+          <p className="text-sm font-medium text-zinc-500 mt-1">Manage live customer orders, tracking numbers, and fulfillment status.</p>
         </div>
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          disabled={orders.length === 0}
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-[#e4e7ec] rounded-xl text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer disabled:opacity-50"
+        >
+          <Download className="w-4 h-4" /> Export CSV
+        </button>
       </div>
 
       <div className="bg-white p-4 rounded-2xl border border-[#e4e7ec] shadow-xs flex flex-col sm:flex-row gap-3">
@@ -155,7 +216,7 @@ export default function OrdersPage() {
                     <td className="py-3.5 px-5 text-right">
                       <button
                         type="button"
-                        onClick={() => setSelectedOrder(order)}
+                        onClick={() => openOrder(order)}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-xs font-bold text-[#1f2120] cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" /> View
@@ -236,6 +297,36 @@ export default function OrdersPage() {
             <div className="flex items-center justify-between pt-3 border-t border-zinc-200 text-sm font-extrabold">
               <span>Total</span>
               <span>${Number(selectedOrder.amount).toFixed(2)}</span>
+            </div>
+
+            <div className="bg-zinc-50 p-4 rounded-xl space-y-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                <Truck className="w-3.5 h-3.5" /> Shipment Tracking
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={courierDraft}
+                  onChange={(e) => setCourierDraft(e.target.value)}
+                  placeholder="Courier (e.g. DHL, FedEx)"
+                  className="bg-white border border-zinc-200 rounded-lg px-3 py-2 text-xs text-[#1f2120]"
+                />
+                <input
+                  type="text"
+                  value={trackingDraft}
+                  onChange={(e) => setTrackingDraft(e.target.value)}
+                  placeholder="Tracking number"
+                  className="bg-white border border-zinc-200 rounded-lg px-3 py-2 text-xs text-[#1f2120] font-mono"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={updatingId === selectedOrder._id}
+                onClick={handleSaveTracking}
+                className="w-full py-2 bg-[#d4ff59] hover:bg-[#c3f542] text-[#1f2120] rounded-lg text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                Save Tracking Info
+              </button>
             </div>
 
             <button

@@ -100,7 +100,7 @@ const markIsBan = async (req, res) => {
 
 const getAllUsers = async (req, res) => {
   try {
-    const { firstName, lastName, id, limit, page, sort } = req.query;
+    const { firstName, lastName, search, id, limit, page, sort } = req.query;
 
     const query = {};
 
@@ -109,6 +109,15 @@ const getAllUsers = async (req, res) => {
         return res.status(400).json({ message: "Invalid user ID" });
       }
       query._id = id;
+    }
+
+    if (search && String(search).trim()) {
+      const escaped = String(search).trim().replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
+      query.$or = [
+        { firstName: { $regex: escaped, $options: "i" } },
+        { lastName: { $regex: escaped, $options: "i" } },
+        { email: { $regex: escaped, $options: "i" } },
+      ];
     }
 
     if (firstName) {
@@ -177,10 +186,12 @@ const getMe = async (req, res) => {
 const getDashboardStats = async (req, res) => {
   try {
     const now = new Date();
+    const range = String(req.query?.range || "6m");
+    const monthsCount = range === "12m" ? 12 : range === "3m" ? 3 : 6;
     const curStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const prevEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const seriesStart = new Date(now.getFullYear(), now.getMonth() - (monthsCount - 1), 1);
 
     const [
       allOrdersAgg,
@@ -205,7 +216,7 @@ const getDashboardStats = async (req, res) => {
       ]),
       User.countDocuments({ role: "user", isBan: false }),
       Order.aggregate([
-        { $match: { status: { $ne: "cancelled" }, createdAt: { $gte: sixMonthsAgo } } },
+        { $match: { status: { $ne: "cancelled" }, createdAt: { $gte: seriesStart } } },
         {
           $group: {
             _id: { year: { $year: "$createdAt" }, month: { $month: "$createdAt" } },
@@ -251,7 +262,7 @@ const getDashboardStats = async (req, res) => {
       monthlySeries.map((m) => [`${m._id.year}-${m._id.month}`, { revenue: Math.round(m.revenue * 100) / 100, orders: m.orders }])
     );
     const revenueChart = [];
-    for (let i = 5; i >= 0; i--) {
+    for (let i = monthsCount - 1; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
       const entry = chartMap.get(key) || { revenue: 0, orders: 0 };
@@ -339,4 +350,86 @@ const deleteReviewAdmin = async (req, res) => {
   }
 };
 
-export { markIsBan, getAllUsers, login, logout, getMe, getDashboardStats, getAllReviewsAdmin, deleteReviewAdmin };
+const adjustUserLoyalty = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ message: "Invalid user ID" });
+    }
+    const { delta, setPoints, isLoyaltyMember } = req.body || {};
+    const user = await User.findById(userId).select("-password");
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    if (setPoints !== undefined && Number.isFinite(Number(setPoints))) {
+      user.loyaltyPoints = Math.max(0, Math.floor(Number(setPoints)));
+    } else if (delta !== undefined && Number.isFinite(Number(delta))) {
+      user.loyaltyPoints = Math.max(0, Math.floor((user.loyaltyPoints || 0) + Number(delta)));
+    }
+    if (isLoyaltyMember !== undefined) {
+      user.isLoyaltyMember = Boolean(isLoyaltyMember);
+    }
+    await user.save();
+    return res.status(200).json({ message: "Loyalty updated", user });
+  } catch (error) {
+    console.error("Adjust loyalty error:", error);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+const getUserOrdersAdmin = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ message: "Invalid user ID" });
+    }
+    const orders = await Order.find({ userId })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .select("_id amount status items createdAt trackingNumber courier")
+      .lean();
+    return res.status(200).json({ data: orders });
+  } catch (error) {
+    console.error("Admin user orders error:", error);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+const replyReviewAdmin = async (req, res) => {
+  try {
+    const { reviewId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(reviewId)) {
+      return res.status(400).json({ message: "Invalid review ID" });
+    }
+    const adminReply = String(req.body?.reply || "").trim();
+    if (!adminReply) {
+      return res.status(400).json({ message: "Reply message is required" });
+    }
+    const review = await Review.findByIdAndUpdate(
+      reviewId,
+      { adminReply, adminRepliedAt: new Date() },
+      { new: true }
+    ).populate("product", "name slug images");
+    if (!review) {
+      return res.status(404).json({ message: "Review not found" });
+    }
+    return res.status(200).json({ message: "Reply posted", data: review });
+  } catch (error) {
+    console.error("Admin review reply error:", error);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+export {
+  markIsBan,
+  getAllUsers,
+  adjustUserLoyalty,
+  getUserOrdersAdmin,
+  login,
+  logout,
+  getMe,
+  getDashboardStats,
+  getAllReviewsAdmin,
+  replyReviewAdmin,
+  deleteReviewAdmin,
+};

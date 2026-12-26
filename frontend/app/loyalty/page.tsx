@@ -7,9 +7,11 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { contentApi } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useStoreSettings } from "@/context/StoreSettingsContext";
 
 export default function LoyaltyPage() {
   const { user, refreshUser } = useAuth();
+  const { settings } = useStoreSettings();
   const [isJoining, setIsJoining] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [name, setName] = useState("");
@@ -125,7 +127,7 @@ export default function LoyaltyPage() {
                 disabled={submitting}
                 className="bg-white text-black px-8 py-4 rounded-full text-[10px] font-semibold tracking-widest hover:bg-gray-200 uppercase w-full mt-2 cursor-pointer disabled:opacity-50"
               >
-                {submitting ? "JOINING..." : "ACTIVATE MEMBERSHIP (+50 PTS)"}
+                {submitting ? "JOINING..." : `ACTIVATE MEMBERSHIP (+${settings.loyaltySignupBonus} PTS)`}
               </button>
             </form>
           </div>
@@ -197,7 +199,7 @@ export default function LoyaltyPage() {
               </div>
               <h3 className="font-semibold text-sm mb-3 tracking-widest uppercase text-white">Earn &amp; Redeem</h3>
               <p className="text-xs text-gray-400 leading-relaxed">
-                Earn 1 point for every $1 spent. Redeem points for exclusive discounts and full-sized products.
+                Earn {settings.pointsPerDollarEarned} point{settings.pointsPerDollarEarned === 1 ? "" : "s"} for every $1 spent. Redeem {settings.pointsPerDollarRedeemed} points for $1 off orders and exclusive rewards.
               </p>
             </div>
             <div className="flex flex-col items-center">

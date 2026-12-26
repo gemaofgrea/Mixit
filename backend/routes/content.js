@@ -2,7 +2,24 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { authenticateUser, authorizeRoles } from "../middleware/authMiddleware.js";
 import { Submission, SupportTicket, StoreSetting, CmsEntry } from "../models/submission.js";
+import PromoCode from "../models/promoCode.js";
 import User from "../models/user.js";
+
+const DEFAULT_STORE_SETTINGS = {
+  storeName: "MIVRA Cosmetics & Skincare",
+  supportEmail: "concierge@mivra.com",
+  freeShippingThreshold: 50,
+  standardShippingFee: 5,
+  expressShippingFee: 15,
+  announcementText: "Complimentary shipping on orders over $50 • Use code MIVRA10 for 10% off",
+  defaultCurrency: "USD",
+  enableCod: true,
+  enableUpi: true,
+  enableCard: true,
+  pointsPerDollarEarned: 1,
+  pointsPerDollarRedeemed: 20,
+  loyaltySignupBonus: 50,
+};
 
 const router = Router();
 
@@ -70,13 +87,16 @@ router.post("/loyalty/join", async (req, res) => {
       userId: req.session?.userId || undefined,
     });
 
-    let points = 50;
+    const settingsDoc = await StoreSetting.findOne({ key: "store_config" }).lean();
+    const signupBonus = Math.max(0, Number(settingsDoc?.value?.loyaltySignupBonus ?? DEFAULT_STORE_SETTINGS.loyaltySignupBonus));
+
+    let points = signupBonus;
     if (req.session?.userId) {
       const user = await User.findById(req.session.userId);
       if (user) {
         if (!user.isLoyaltyMember) {
           user.isLoyaltyMember = true;
-          user.loyaltyPoints = (user.loyaltyPoints || 0) + 50;
+          user.loyaltyPoints = (user.loyaltyPoints || 0) + signupBonus;
         }
         if (dateOfBirth && !user.dateOfBirth) {
           user.dateOfBirth = dateOfBirth;
@@ -87,7 +107,7 @@ router.post("/loyalty/join", async (req, res) => {
     }
 
     return res.status(201).json({
-      message: "Welcome to The MIVRA Club! You earned 50 bonus points.",
+      message: `Welcome to The MIVRA Club! You earned ${signupBonus} bonus points.`,
       points,
     });
   } catch (err) {
@@ -157,18 +177,7 @@ router.get("/settings", async (req, res) => {
   try {
     const doc = await StoreSetting.findOne({ key: "store_config" }).lean();
     return res.status(200).json({
-      data: doc?.value || {
-        storeName: "MIVRA Cosmetics & Skincare",
-        supportEmail: "concierge@mivra.com",
-        freeShippingThreshold: 50,
-        standardShippingFee: 5,
-        expressShippingFee: 15,
-        announcementText: "Complimentary shipping on orders over $50 • Use code MIVRA10 for 10% off",
-        defaultCurrency: "USD",
-        enableCod: true,
-        enableUpi: true,
-        enableCard: true,
-      },
+      data: { ...DEFAULT_STORE_SETTINGS, ...(doc?.value || {}) },
     });
   } catch (err) {
     console.error("Settings GET error:", err.message);
@@ -185,6 +194,159 @@ router.get("/admin/submissions", authenticateUser, authorizeRoles("admin"), asyn
     return res.status(200).json({ data: rows });
   } catch (err) {
     console.error("Admin submissions GET error:", err.message);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+const ALLOWED_SUBMISSION_STATUSES = [
+  "Pending",
+  "Confirmed",
+  "In Review",
+  "Approved",
+  "Replied",
+  "Completed",
+  "Rejected",
+  "Archived",
+];
+
+router.patch("/admin/submissions/:id", authenticateUser, authorizeRoles("admin"), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid ID" });
+    }
+    const updates = {};
+    if (req.body?.status !== undefined) {
+      if (!ALLOWED_SUBMISSION_STATUSES.includes(req.body.status)) {
+        return res.status(400).json({ message: "Invalid status" });
+      }
+      updates.status = req.body.status;
+    }
+    if (req.body?.adminNotes !== undefined) {
+      updates.adminNotes = String(req.body.adminNotes).trim();
+    }
+    const entry = await Submission.findByIdAndUpdate(req.params.id, updates, { new: true });
+    if (!entry) return res.status(404).json({ message: "Submission not found" });
+    return res.status(200).json({ message: "Submission updated.", data: entry });
+  } catch (err) {
+    console.error("Admin submissions PATCH error:", err.message);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// Promo Codes — public validation + admin CRUD
+router.get("/promos/validate", async (req, res) => {
+  try {
+    const code = String(req.query?.code || "").trim().toUpperCase();
+    const subtotal = Number(req.query?.subtotal || 0);
+    if (!code) return res.status(400).json({ message: "Promo code is required." });
+
+    const promo = await PromoCode.findOne({ code, isActive: true }).lean();
+    if (!promo) {
+      return res.status(404).json({ message: "Invalid or inactive promo code." });
+    }
+    if (promo.expiresAt && new Date(promo.expiresAt) <= new Date()) {
+      return res.status(400).json({ message: "This promo code has expired." });
+    }
+    if (promo.usageLimit != null && promo.usedCount >= promo.usageLimit) {
+      return res.status(400).json({ message: "This promo code has reached its usage limit." });
+    }
+    if (subtotal > 0 && subtotal < (promo.minOrderAmount || 0)) {
+      return res.status(400).json({
+        message: `Minimum order of $${Number(promo.minOrderAmount).toFixed(2)} required for ${promo.code}.`,
+      });
+    }
+    return res.status(200).json({
+      data: {
+        code: promo.code,
+        label: promo.label || `${promo.percent}% off`,
+        percent: promo.percent,
+        minOrderAmount: promo.minOrderAmount || 0,
+      },
+    });
+  } catch (err) {
+    console.error("Promo validate error:", err.message);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+router.get("/admin/promos", authenticateUser, authorizeRoles("admin"), async (_req, res) => {
+  try {
+    const promos = await PromoCode.find().sort({ createdAt: -1 }).lean();
+    return res.status(200).json({ data: promos });
+  } catch (err) {
+    console.error("Admin promos GET error:", err.message);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+router.post("/admin/promos", authenticateUser, authorizeRoles("admin"), async (req, res) => {
+  try {
+    const code = String(req.body?.code || "").trim().toUpperCase();
+    const percent = Number(req.body?.percent);
+    if (!code || !/^[A-Z0-9_-]{3,24}$/.test(code)) {
+      return res.status(400).json({ message: "Code must be 3–24 letters, numbers, - or _." });
+    }
+    if (!Number.isFinite(percent) || percent < 1 || percent > 90) {
+      return res.status(400).json({ message: "Discount percent must be between 1 and 90." });
+    }
+    const exists = await PromoCode.findOne({ code });
+    if (exists) {
+      return res.status(409).json({ message: "Promo code already exists." });
+    }
+    const promo = await PromoCode.create({
+      code,
+      label: String(req.body?.label || "").trim(),
+      percent,
+      minOrderAmount: Math.max(0, Number(req.body?.minOrderAmount) || 0),
+      usageLimit: req.body?.usageLimit ? Math.max(1, Number(req.body.usageLimit)) : null,
+      expiresAt: req.body?.expiresAt ? new Date(req.body.expiresAt) : null,
+      isActive: req.body?.isActive !== undefined ? Boolean(req.body.isActive) : true,
+    });
+    return res.status(201).json({ message: "Promo code created.", data: promo });
+  } catch (err) {
+    console.error("Admin promos POST error:", err.message);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+router.put("/admin/promos/:id", authenticateUser, authorizeRoles("admin"), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid promo ID" });
+    }
+    const updates = {};
+    if (req.body?.code !== undefined) updates.code = String(req.body.code).trim().toUpperCase();
+    if (req.body?.label !== undefined) updates.label = String(req.body.label).trim();
+    if (req.body?.percent !== undefined) {
+      const pct = Number(req.body.percent);
+      if (!Number.isFinite(pct) || pct < 1 || pct > 90) {
+        return res.status(400).json({ message: "Discount percent must be between 1 and 90." });
+      }
+      updates.percent = pct;
+    }
+    if (req.body?.minOrderAmount !== undefined) updates.minOrderAmount = Math.max(0, Number(req.body.minOrderAmount) || 0);
+    if (req.body?.usageLimit !== undefined) updates.usageLimit = req.body.usageLimit ? Math.max(1, Number(req.body.usageLimit)) : null;
+    if (req.body?.expiresAt !== undefined) updates.expiresAt = req.body.expiresAt ? new Date(req.body.expiresAt) : null;
+    if (req.body?.isActive !== undefined) updates.isActive = Boolean(req.body.isActive);
+
+    const promo = await PromoCode.findByIdAndUpdate(req.params.id, updates, { new: true });
+    if (!promo) return res.status(404).json({ message: "Promo code not found" });
+    return res.status(200).json({ message: "Promo code updated.", data: promo });
+  } catch (err) {
+    console.error("Admin promos PUT error:", err.message);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+router.delete("/admin/promos/:id", authenticateUser, authorizeRoles("admin"), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid promo ID" });
+    }
+    await PromoCode.findByIdAndDelete(req.params.id);
+    return res.status(200).json({ message: "Promo code deleted." });
+  } catch (err) {
+    console.error("Admin promos DELETE error:", err.message);
     return res.status(500).json({ message: "Internal server error" });
   }
 });

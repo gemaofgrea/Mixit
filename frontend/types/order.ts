@@ -46,6 +46,9 @@ export interface Order {
   deliveryDate?: string | Date;
   deliveryMethod?: "original" | "express";
   status: OrderStatus;
+  trackingNumber?: string;
+  courier?: string;
+  shippedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

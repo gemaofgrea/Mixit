@@ -9,6 +9,7 @@ import {
   Users,
   FileText,
   Tag,
+  Percent,
   Settings,
   Sparkles,
   MessageSquare,
@@ -24,10 +25,11 @@ import {
   MapPin,
 } from "lucide-react";
 
-const navItems = [
+export const navItems = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
   { name: "Orders", href: "/orders", icon: ShoppingBag },
   { name: "Products & Stock", href: "/products", icon: Tag },
+  { name: "Promo Codes", href: "/promos", icon: Percent },
   { name: "Hero Banners", href: "/hero-banners", icon: ImageIcon },
   { name: "Services & Spa", href: "/services", icon: Sparkles },
   { name: "Skin Analysis AI", href: "/skin-analysis", icon: Scan },
@@ -46,6 +48,7 @@ const navItems = [
 export default function Sidebar() {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const settingsActive = pathname === "/settings" || pathname.startsWith("/settings/");
 
   return (
     <aside
@@ -105,9 +108,13 @@ export default function Sidebar() {
         <Link
           href="/settings"
           title={collapsed ? "Store Settings" : undefined}
-          className={`flex items-center ${collapsed ? "justify-center px-2" : "gap-3.5 px-4"} py-3 rounded-xl text-sm font-bold text-zinc-300 hover:bg-[#282a29] hover:text-white transition-colors`}
+          className={`flex items-center ${collapsed ? "justify-center px-2" : "gap-3.5 px-4"} py-3 rounded-xl text-sm transition-colors ${
+            settingsActive
+              ? "bg-[#d4ff59] text-[#121314] shadow-md shadow-[#d4ff59]/20 font-extrabold"
+              : "text-zinc-300 hover:bg-[#282a29] hover:text-white font-bold"
+          }`}
         >
-          <Settings className="w-4 h-4 text-zinc-400 shrink-0" />
+          <Settings className={`w-4 h-4 shrink-0 ${settingsActive ? "text-[#121314]" : "text-zinc-400"}`} />
           {!collapsed && <span>Store Settings</span>}
         </Link>
       </div>

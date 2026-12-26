@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Toaster, toast } from "sonner";
 import axios from "axios";
 import { useAuth } from "@/context/authProvider";
+import apiClient from "@/api/client";
 import {
   Mail,
   Lock,
@@ -26,6 +27,44 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mode, setMode] = useState<"login" | "forgot" | "reset">("login");
+  const [resetOtp, setResetOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+
+  const handleRequestReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      await apiClient.post("/user/forgot-password", { email: email.trim() });
+      toast.success("OTP sent to your admin email");
+      setMode("reset");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not send reset code");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleConfirmReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      await apiClient.post("/user/reset-password", {
+        email: email.trim(),
+        otp: resetOtp.trim(),
+        newPassword,
+      });
+      toast.success("Password updated! Sign in with your new password.");
+      setMode("login");
+      setResetOtp("");
+      setNewPassword("");
+      setPassword("");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not reset password");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,7 +112,8 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Login Form */}
+        {/* Login / Forgot / Reset Form */}
+        {mode === "login" ? (
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Email Address */}
           <div>
@@ -101,13 +141,13 @@ export default function LoginPage() {
               <label className="block text-xs font-bold text-zinc-300 uppercase tracking-wider">
                 Password
               </label>
-              <a
-                href="#forgot"
-                onClick={(e) => e.preventDefault()}
-                className="text-xs text-[#d4ff59] hover:underline font-semibold"
+              <button
+                type="button"
+                onClick={() => setMode("forgot")}
+                className="text-xs text-[#d4ff59] hover:underline font-semibold cursor-pointer"
               >
                 Forgot password?
-              </a>
+              </button>
             </div>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-400">
@@ -170,6 +210,81 @@ export default function LoginPage() {
             )}
           </button>
         </form>
+        ) : mode === "forgot" ? (
+          <form onSubmit={handleRequestReset} className="space-y-5">
+            <div>
+              <label className="block text-xs font-bold text-zinc-300 uppercase tracking-wider mb-2">
+                Admin Email
+              </label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@mivra.com"
+                className="w-full bg-[#181a19] border border-[#2d302f] text-white placeholder-zinc-500 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#d4ff59]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full py-3.5 bg-[#d4ff59] hover:bg-[#c3f542] text-[#1f2120] font-black rounded-xl text-sm cursor-pointer disabled:opacity-75"
+            >
+              {isSubmitting ? "Sending OTP..." : "Send Reset OTP"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("login")}
+              className="w-full text-xs text-zinc-400 hover:text-white cursor-pointer"
+            >
+              ← Back to Sign In
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleConfirmReset} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-zinc-300 uppercase tracking-wider mb-2">
+                6-Digit OTP
+              </label>
+              <input
+                type="text"
+                required
+                value={resetOtp}
+                onChange={(e) => setResetOtp(e.target.value)}
+                placeholder="123456"
+                className="w-full bg-[#181a19] border border-[#2d302f] text-white rounded-xl px-4 py-3 text-sm font-mono focus:outline-none focus:border-[#d4ff59]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-zinc-300 uppercase tracking-wider mb-2">
+                New Password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full bg-[#181a19] border border-[#2d302f] text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-[#d4ff59]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full py-3.5 bg-[#d4ff59] hover:bg-[#c3f542] text-[#1f2120] font-black rounded-xl text-sm cursor-pointer disabled:opacity-75"
+            >
+              {isSubmitting ? "Resetting..." : "Update Password"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("login")}
+              className="w-full text-xs text-zinc-400 hover:text-white cursor-pointer"
+            >
+              ← Back to Sign In
+            </button>
+          </form>
+        )}
 
 
         {/* Footer Security Badge */}

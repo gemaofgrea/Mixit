@@ -10,20 +10,23 @@ import { adminApi, DashboardData } from "@/features/admin/api/adminApi";
 
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
+  const [range, setRange] = useState<"3m" | "6m" | "12m">("6m");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setIsLoading(true);
+    setError(null);
     adminApi
-      .getDashboard()
+      .getDashboard(range)
       .then((res) => setData(res))
       .catch((err: Error) => setError(err.message || "Failed to load dashboard metrics."))
       .finally(() => setIsLoading(false));
-  }, []);
+  }, [range]);
 
   return (
     <div className="space-y-6 pb-10">
-      <DashboardHeader dashboard={data} />
+      <DashboardHeader dashboard={data} range={range} onRangeChange={setRange} />
 
       {error && (
         <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs px-4 py-3 rounded-xl font-medium">

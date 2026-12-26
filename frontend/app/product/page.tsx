@@ -649,6 +649,14 @@ function ProductDetailContent() {
                 </div>
                 <StarRow rating={rev.rating} />
                 <p className="text-sm text-gray-600 mt-3 leading-relaxed">{rev.comment}</p>
+                {rev.adminReply && (
+                  <div className="mt-3 ml-4 pl-4 border-l-2 border-black bg-[#FAFAFA] py-2.5 px-3 rounded-r-sm">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-black mb-1">
+                      Store Response
+                    </p>
+                    <p className="text-xs text-gray-600 leading-relaxed">{rev.adminReply}</p>
+                  </div>
+                )}
               </div>
             ))}
           </div>
