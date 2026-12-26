@@ -12,8 +12,6 @@ build/
 next-env.d.ts
 
 # Environment variables & secrets (keep .env.example)
-.env
-.env.*
 !.env.example
 
 # Logs
@@ -25,6 +23,6 @@ yarn-error.log*
 # OS / Editor
 .DS_Store
 Thumbs.db
-.vscode/
 .idea/
 
+config.bat

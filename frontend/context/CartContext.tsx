@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
 import { apiRequest } from "@/lib/api";
+import { useStoreSettings } from "@/context/StoreSettingsContext";
 
 export interface CartItem {
   id: string;
@@ -56,6 +57,7 @@ function itemKey(id: string, shade?: string, size?: string) {
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const { settings } = useStoreSettings();
   const [items, setItems] = useState<CartItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [appliedPromo, setAppliedPromo] = useState<AppliedPromo | null>(null);
@@ -188,9 +190,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return Math.round(((subtotal * appliedPromo.percent) / 100) * 100) / 100;
   }, [subtotal, appliedPromo]);
   const total = useMemo(() => Math.max(0, Math.round((subtotal - discount) * 100) / 100), [subtotal, discount]);
+  const threshold = Number(settings.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD);
   const remainingForFreeShipping = useMemo(
-    () => Math.max(0, Math.round((FREE_SHIPPING_THRESHOLD - total) * 100) / 100),
-    [total]
+    () => Math.max(0, Math.round((threshold - total) * 100) / 100),
+    [threshold, total]
   );
 
   const value = useMemo(

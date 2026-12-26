@@ -7,6 +7,8 @@ import bcrypt from "bcryptjs";
 import { calculateTrend } from "../utils/calculateTrend.js";
 import { sessionCookieOptions } from "../config/session.js";
 
+const escapeRegex = (str) => String(str).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const login = async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -121,11 +123,11 @@ const getAllUsers = async (req, res) => {
     }
 
     if (firstName) {
-      query.firstName = { $regex: firstName.trim(), $options: "i" };
+      query.firstName = { $regex: escapeRegex(firstName), $options: "i" };
     }
 
     if (lastName) {
-      query.lastName = { $regex: lastName.trim(), $options: "i" };
+      query.lastName = { $regex: escapeRegex(lastName), $options: "i" };
     }
 
     const pageNum = Math.max(1, parseInt(page) || 1);

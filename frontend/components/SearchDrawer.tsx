@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { X, Search as SearchIcon, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { productApi } from "@/lib/api";
+import { categoryApi, productApi } from "@/lib/api";
 import { Product } from "@/types/product";
 import { useCart } from "@/context/CartContext";
 import { useCurrency } from "@/context/CurrencyContext";
@@ -16,8 +16,23 @@ export default function SearchDrawer({ isOpen, onClose }: { isOpen: boolean; onC
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [popularSearches, setPopularSearches] = useState<string[]>([]);
 
-  const popularSearches = ["Mousse Blush", "Foundation", "Lip Gloss", "Serum", "Eyeshadow"];
+  useEffect(() => {
+    if (!isOpen || popularSearches.length > 0) return;
+    let active = true;
+    categoryApi
+      .getCategories({ limit: 6 })
+      .then((res) => {
+        if (active && res?.data) {
+          setPopularSearches(res.data.filter((c) => !c.isDelete).map((c) => c.name));
+        }
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, [isOpen, popularSearches.length]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -100,24 +115,26 @@ export default function SearchDrawer({ isOpen, onClose }: { isOpen: boolean; onC
           )}
         </form>
 
-        {/* Trending Searches */}
-        <div className="flex flex-col items-center mb-12">
-          <span className="text-[10px] font-bold tracking-widest uppercase text-gray-400 mb-4">
-            TRENDING SEARCHES
-          </span>
-          <div className="flex gap-2.5 flex-wrap justify-center max-w-2xl">
-            {popularSearches.map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setQuery(item)}
-                className="text-[10px] font-semibold tracking-widest uppercase border border-gray-200 bg-[#FAFAFA] rounded-full px-5 py-2.5 hover:border-black hover:bg-black hover:text-white transition-all cursor-pointer"
-              >
-                {item}
-              </button>
-            ))}
+        {/* Trending Searches (live categories) */}
+        {popularSearches.length > 0 && (
+          <div className="flex flex-col items-center mb-12">
+            <span className="text-[10px] font-bold tracking-widest uppercase text-gray-400 mb-4">
+              EXPLORE CATEGORIES
+            </span>
+            <div className="flex gap-2.5 flex-wrap justify-center max-w-2xl">
+              {popularSearches.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setQuery(item)}
+                  className="text-[10px] font-semibold tracking-widest uppercase border border-gray-200 bg-[#FAFAFA] rounded-full px-5 py-2.5 hover:border-black hover:bg-black hover:text-white transition-all cursor-pointer"
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Live Results */}
         {query.trim() && (

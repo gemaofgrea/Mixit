@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { ArrowLeft, ArrowRight, Sparkles, Check, ShoppingBag, Heart, Star } from "lucide-react";
@@ -23,20 +23,31 @@ export default function SkinAnalysisPage() {
   const [matchedAdvice, setMatchedAdvice] = useState<string>("");
 
   const [cmsRules, setCmsRules] = useState<Array<{ title: string; data?: { keyword?: string; advice?: string } }>>([]);
+  const rulesPromiseRef = useRef<Promise<Array<{ title: string; data?: { keyword?: string; advice?: string } }>> | null>(null);
+
+  const loadRules = useCallback(() => {
+    if (!rulesPromiseRef.current) {
+      rulesPromiseRef.current = fetch(`${API_BASE_URL}/content/cms/skin-rule`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          const list = Array.isArray(json?.data) ? json.data : [];
+          setCmsRules(list);
+          return list;
+        })
+        .catch(() => []);
+    }
+    return rulesPromiseRef.current;
+  }, []);
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/content/cms/skin-rule`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (json?.data && Array.isArray(json.data)) setCmsRules(json.data);
-      })
-      .catch(() => null);
-  }, []);
+    loadRules();
+  }, [loadRules]);
 
   const fetchRecommendations = async (finalAnswers: Record<number, string>) => {
     try {
+      const rules = cmsRules.length > 0 ? cmsRules : await loadRules();
       const concern = (finalAnswers[1] || "").toLowerCase();
-      const matchedRule = cmsRules.find((r) => concern.includes(r.title.toLowerCase()));
+      const matchedRule = rules.find((r) => concern.includes(r.title.toLowerCase()));
       setMatchedAdvice(matchedRule?.data?.advice || "");
       const keyword =
         matchedRule?.data?.keyword ||

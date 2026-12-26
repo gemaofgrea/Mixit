@@ -8,14 +8,23 @@ import { calculateTrend } from "../utils/calculateTrend.js";
 
 const DEFAULT_POINTS_PER_DOLLAR_REDEEM = 20; // 20 pts = $1 off
 const DEFAULT_POINTS_EARN_RATE = 1; // 1 pt per $1 spent
+const escapeRegex = (str) => String(str).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const createOrder = async (req, res) => {
   try {
     const userId = req.user._id;
     const { orderFor, recipient, items, deliveryMethod, promoCode, redeemPoints } = req.body;
 
-    if (!orderFor || !recipient?.name || !recipient?.email || !recipient?.phone || !items?.length) {
-      return res.status(400).json({ message: "Missing required fields!" });
+    if (
+      !orderFor ||
+      !recipient?.name?.trim() ||
+      !recipient?.email?.trim() ||
+      !recipient?.phone?.trim() ||
+      !recipient?.address?.trim() ||
+      !recipient?.pin?.trim() ||
+      !items?.length
+    ) {
+      return res.status(400).json({ message: "Missing required order or shipping fields!" });
     }
 
     // Validate productIds and recompute authoritative prices from DB
@@ -105,6 +114,52 @@ const createOrder = async (req, res) => {
     const daysToAdd = method === "express" ? 2 : 5;
     const earnedPoints = Math.floor(afterDiscount * pointsEarnRate);
 
+    // Atomically decrement product stock first (prevents overselling on concurrent orders)
+    const decremented = [];
+    for (const it of enrichedItems) {
+      const updatedProd = await Product.findOneAndUpdate(
+        { _id: it.productId, stock: { $gte: it.quantity }, isDelete: false },
+        { $inc: { stock: -it.quantity } },
+        { new: true }
+      );
+      if (!updatedProd) {
+        await Promise.all(
+          decremented.map((d) =>
+            Product.findByIdAndUpdate(d.productId, { $inc: { stock: d.quantity } }).catch(() => null)
+          )
+        );
+        return res.status(409).json({
+          message: `Insufficient stock for "${it.name}". Please adjust your cart quantity.`,
+        });
+      }
+      decremented.push(it);
+    }
+
+    // Atomically reserve promo code usage if one was applied
+    if (appliedPromoDoc) {
+      const promoReserved = await PromoCode.findOneAndUpdate(
+        {
+          _id: appliedPromoDoc._id,
+          isActive: true,
+          $or: [
+            { usageLimit: null },
+            { $expr: { $lt: ["$usedCount", "$usageLimit"] } },
+          ],
+        },
+        { $inc: { usedCount: 1 } }
+      );
+      if (!promoReserved) {
+        await Promise.all(
+          decremented.map((d) =>
+            Product.findByIdAndUpdate(d.productId, { $inc: { stock: d.quantity } }).catch(() => null)
+          )
+        );
+        return res.status(409).json({
+          message: `Promo code "${appliedPromoDoc.code}" is no longer available.`,
+        });
+      }
+    }
+
     const order = await Order.create({
       userId,
       orderFor,
@@ -118,27 +173,19 @@ const createOrder = async (req, res) => {
       deliveryDate: new Date(Date.now() + daysToAdd * 24 * 60 * 60 * 1000),
     });
 
-    // Decrement product stock, increment promo usage & apply net loyalty points delta
+    // Apply net loyalty points delta
     const netPointsDelta = earnedPoints - actualRedeemedPoints;
-    await Promise.all([
-      ...enrichedItems.map((it) =>
-        Product.findByIdAndUpdate(it.productId, { $inc: { stock: -it.quantity } })
-      ),
-      appliedPromoDoc
-        ? PromoCode.findByIdAndUpdate(appliedPromoDoc._id, { $inc: { usedCount: 1 } }).catch(() => null)
-        : Promise.resolve(),
-      netPointsDelta !== 0
-        ? User.findByIdAndUpdate(userId, [
-            {
-              $set: {
-                loyaltyPoints: {
-                  $max: [0, { $add: [{ $ifNull: ["$loyaltyPoints", 0] }, netPointsDelta] }],
-                },
-              },
+    if (netPointsDelta !== 0) {
+      await User.findByIdAndUpdate(userId, [
+        {
+          $set: {
+            loyaltyPoints: {
+              $max: [0, { $add: [{ $ifNull: ["$loyaltyPoints", 0] }, netPointsDelta] }],
             },
-          ])
-        : Promise.resolve(),
-    ]);
+          },
+        },
+      ]);
+    }
 
     return res.status(201).json({
       message: "Order created successfully",
@@ -175,7 +222,7 @@ const cancelUserOrder = async (req, res) => {
 
     // Restore stock & reverse net loyalty points for cancelled order
     const earnedPts =
-      order.pointsEarned != null && order.pointsEarned > 0
+      order.pointsEarned != null
         ? order.pointsEarned
         : Math.floor(
             (order.items || []).reduce((s, it) => s + Number(it.price || 0) * Number(it.quantity || 1), 0)
@@ -258,7 +305,7 @@ const updateOrderStatus = async (req, res) => {
     // If admin cancels the order, restore stock & reverse net loyalty points once
     if (status === "cancelled" && prevStatus !== "cancelled") {
       const earnedPts =
-        existing.pointsEarned != null && existing.pointsEarned > 0
+        existing.pointsEarned != null
           ? existing.pointsEarned
           : Math.floor(
               (existing.items || []).reduce((s, it) => s + Number(it.price || 0) * Number(it.quantity || 1), 0)
@@ -321,7 +368,7 @@ const getUserOrders = async (req, res) => {
 
     const query = { userId };
     if (name) {
-      query["recipient.name"] = { $regex: name.trim(), $options: "i" };
+      query["recipient.name"] = { $regex: escapeRegex(name), $options: "i" };
     }
     
     if (status) {

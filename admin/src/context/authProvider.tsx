@@ -19,7 +19,7 @@ export interface AuthContextType {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
-  verifySession: () => Promise<void>;
+  verifySession: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -28,16 +28,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const verifySession = async () => {
+  const verifySession = async (): Promise<boolean> => {
     try {
       const response = await apiClient.get("/admin/me");
       if (response.data?.user) {
         setUser(response.data.user);
+        return true;
       } else {
         setUser(null);
+        return false;
       }
     } catch {
       setUser(null);
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -52,8 +55,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const response = await apiClient.post("/admin/login", { email, password });
       if (response.data?.user) {
         setUser(response.data.user);
-        await verifySession();
-        return true;
+        const verified = await verifySession();
+        return verified;
       }
       return false;
     } catch (error) {

@@ -5,6 +5,8 @@ import { SubCategory } from "../models/category.js";
 import Review from "../models/review.js";
 import { uploadImg } from "../config/cloudinary.js";
 
+const escapeRegex = (str) => String(str).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const processImages = async (imageList, folder = "ecom/products") => {
   if (!Array.isArray(imageList)) return [];
   return await Promise.all(
@@ -58,7 +60,7 @@ const createProduct = async (req, res) => {
     let subcategoryId = subcategory;
     if (subcategoryId && !mongoose.Types.ObjectId.isValid(subcategoryId)) {
       const foundSub = await SubCategory.findOne({
-        name: { $regex: `^${String(subcategoryId).trim()}$`, $options: "i" },
+        name: { $regex: `^${escapeRegex(subcategoryId)}$`, $options: "i" },
         categoryId,
       });
       subcategoryId = foundSub?._id;
@@ -126,7 +128,7 @@ const updateProduct = async (req, res) => {
     }
 
     const product = await Product.findById(productId);
-    if (!product) {
+    if (!product || (product.isDelete && req.user?.role !== "admin")) {
       return res.status(404).json({ message: "Product not found" });
     }
 
@@ -174,7 +176,7 @@ const deleteProduct = async (req, res) => {
       { new: true }
     );
 
-    if (!product) {
+    if (!product || (product.isDelete && req.user?.role !== "admin")) {
       return res.status(404).json({ message: "Product not found" });
     }
 
@@ -262,7 +264,7 @@ const getAllProducts = async (req, res) => {
         const catDoc = await Category.findOne({
           $or: [
             { slug: category },
-            { name: { $regex: `^${category.trim()}$`, $options: "i" } },
+            { name: { $regex: `^${escapeRegex(category)}$`, $options: "i" } },
           ],
         });
         if (catDoc) {
@@ -282,7 +284,7 @@ const getAllProducts = async (req, res) => {
         query.subcategory = subcategory;
       } else {
         const subDoc = await SubCategory.findOne({
-          name: { $regex: `^${subcategory.trim()}$`, $options: "i" },
+          name: { $regex: `^${escapeRegex(subcategory)}$`, $options: "i" },
         });
         if (subDoc) {
           query.subcategory = subDoc._id;
@@ -377,7 +379,7 @@ const getProductById = async (req, res) => {
         .lean();
     }
 
-    if (!product) {
+    if (!product || (product.isDelete && req.user?.role !== "admin")) {
       return res.status(404).json({ message: "Product not found" });
     }
 
@@ -395,6 +397,9 @@ const getProductById = async (req, res) => {
 const getProductReview = async (req, res) => {
   try {
     const { productId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(productId)) {
+      return res.status(400).json({ message: "Invalid product ID" });
+    }
     const { page = 1, limit = 10, sort = "recent", rating } = req.query;
 
     const query = { product: productId, isDelete: false };
@@ -618,10 +623,18 @@ const getAllSubCategory = async (req, res) => {
         const cat = await Category.findOne({
           $or: [
             { slug: categoryId },
-            { name: { $regex: `^${categoryId.trim()}$`, $options: "i" } },
+            { name: { $regex: `^${escapeRegex(categoryId)}$`, $options: "i" } },
           ],
         });
-        if (cat) query.categoryId = cat._id;
+        if (cat) {
+          query.categoryId = cat._id;
+        } else {
+          return res.status(200).json({
+            success: true,
+            message: "No subcategory found!",
+            data: [],
+          });
+        }
       }
     }
 
@@ -654,7 +667,7 @@ const getSubCategoryByCategoryId = async (req, res) => {
       const cat = await Category.findOne({
         $or: [
           { slug: categoryId },
-          { name: { $regex: `^${categoryId.trim()}$`, $options: "i" } },
+          { name: { $regex: `^${escapeRegex(categoryId)}$`, $options: "i" } },
         ],
       });
       if (cat) {
@@ -696,7 +709,7 @@ const getCategory = async (req, res) => {
     }
 
     if (name) {
-      query.name = { $regex: name.trim(), $options: 'i' };
+      query.name = { $regex: escapeRegex(name), $options: 'i' };
     }
 
     const pageNum = Math.max(1, parseInt(page) || 1);
@@ -710,6 +723,7 @@ const getCategory = async (req, res) => {
       pagination: {
         total_items: totalCategory,
         current_prage: pageNum,
+        current_page: pageNum,
         limit: limitNum,
         has_more: skip + category.length < totalCategory,
       }
@@ -729,7 +743,7 @@ const deleteCategory = async (req, res) => {
       return res.status(400).json({ message: "Invalid category ID" })
     }
 
-    const category = await Category.findByIdAndUpdate({ _id: categoryId }, { isDelete: true }, { new: true });
+    const category = await Category.findByIdAndUpdate(categoryId, { isDelete: true }, { new: true });
 
     if (!category) {
       return res.status(404).json({ message: "Category not found" })
