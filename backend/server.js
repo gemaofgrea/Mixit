@@ -7,7 +7,7 @@ if (process.env.USE_PUBLIC_DNS === "true") {
 import express from "express";
 import cors from "cors";
 import connectDB from "./config/db.js";
-import sessionMiddleware from "./config/session.js";
+import sessionMiddleware, { isProduction } from "./config/session.js";
 
 //Routers
 import productsRouter from "./routes/product.js"
@@ -19,7 +19,6 @@ import contentRouter from "./routes/content.js"
 
 const app = express();
 const PORT = process.env.PORT || 4000;
-const isProduction = process.env.NODE_ENV === "production";
 
 if (isProduction) {
   // Use only if your deployment has exactly one trusted proxy hop.

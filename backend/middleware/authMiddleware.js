@@ -1,4 +1,5 @@
 import User from "../models/user.js";
+import { sessionCookieOptions } from "../config/session.js";
 
 const authenticateUser = async (req, res, next) => {
   try {
@@ -13,12 +14,7 @@ const authenticateUser = async (req, res, next) => {
 
     if (!user || !user.isEmailVerified || user.isBan) {
       return req.session.destroy(() => {
-        res.clearCookie("app.sid", {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === "production",
-          sameSite: process.env.NODE_ENV === "production" ? "strict" : "lax",
-          path: "/",
-        });
+        res.clearCookie("app.sid", sessionCookieOptions);
 
         return res.status(user?.isBan ? 403 : 401).json({
           message: user?.isBan ? "Account has been suspended" : "Session is invalid",

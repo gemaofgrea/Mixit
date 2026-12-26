@@ -8,6 +8,7 @@ import transporter from "../services/SMTP.js";
 import generateOtp from "../utils/generateOtp.js";
 import Otp from "../models/otp.js";
 import { timingSafeEqual, createHash } from "node:crypto";
+import { isProduction, sessionCookieOptions } from "../config/session.js";
 
 const registerUser = async (req, res) => {
   try {
@@ -78,7 +79,7 @@ const registerUser = async (req, res) => {
 
     return res.status(200).json({
       message: "OTP sent successfully to your email",
-      devOtp: process.env.NODE_ENV !== "production" ? otp : undefined,
+      devOtp: !isProduction ? otp : undefined,
     });
   } catch (error) {
     console.error("registerUser error:", error.message);
@@ -154,12 +155,7 @@ const logOutUser = async (req, res) => {
       if (error) {
         return res.status(500).json({ message: "Logout failed" });
       }
-      res.clearCookie("app.sid", {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: process.env.NODE_ENV === "production" ? "strict" : "lax",
-        path: "/",
-      });
+      res.clearCookie("app.sid", sessionCookieOptions);
       return res.status(200).json({ message: "Logged out successfully" });
     });
   } catch (error) {
@@ -215,7 +211,7 @@ const sendOtp = async (req, res) => {
 
     return res.status(200).json({
       message: "OTP resent successfully",
-      devOtp: process.env.NODE_ENV !== "production" ? otp : undefined,
+      devOtp: !isProduction ? otp : undefined,
     });
   } catch (error) {
     console.error("sendOtp error:", error.message);
@@ -556,7 +552,7 @@ const requestPasswordReset = async (req, res) => {
 
     return res.status(200).json({
       message: "Reset code sent to your email.",
-      devOtp: process.env.NODE_ENV !== "production" ? otp : undefined,
+      devOtp: !isProduction ? otp : undefined,
     });
   } catch (error) {
     console.error("requestPasswordReset error:", error.message);

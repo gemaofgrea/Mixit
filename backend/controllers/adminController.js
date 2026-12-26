@@ -5,6 +5,7 @@ import Product from "../models/product.js";
 import Review from "../models/review.js";
 import bcrypt from "bcryptjs";
 import { calculateTrend } from "../utils/calculateTrend.js";
+import { sessionCookieOptions } from "../config/session.js";
 
 const login = async (req, res) => {
   try {
@@ -61,12 +62,7 @@ const logout = async (req, res) => {
       if (error) {
         return res.status(500).json({ message: "Logout failed" })
       }
-      res.clearCookie("app.sid", {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: process.env.NODE_ENV === "production" ? "strict" : "lax",
-        path: "/",
-      });
+      res.clearCookie("app.sid", sessionCookieOptions);
       return res.status(200).json({ message: "Logged out successfully" })
     })
   } catch (error) {

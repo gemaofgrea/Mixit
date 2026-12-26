@@ -4,7 +4,16 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const isProduction = process.env.NODE_ENV === "production";
+export const isProduction =
+  process.env.VERCEL === "1" || process.env.NODE_ENV?.trim().toLowerCase() === "production";
+
+export const sessionCookieOptions = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? "none" : "lax",
+  path: "/",
+};
+
 const sessionSecret = process.env.SESSION_SECRET;
 
 if (isProduction && !sessionSecret) {
@@ -17,6 +26,7 @@ const FOURTEEN_DAYS_MS = FOURTEEN_DAYS_SEC * 1000;
 const sessionConfig = session({
   name: "app.sid",
   secret: sessionSecret || "mivra_dev_only_session_secret",
+  proxy: isProduction,
   resave: false,
   saveUninitialized: false,
   store: MongoStore.create({
@@ -25,10 +35,8 @@ const sessionConfig = session({
     ttl: FOURTEEN_DAYS_SEC,
   }),
   cookie: {
+    ...sessionCookieOptions,
     maxAge: FOURTEEN_DAYS_MS,
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? "none" : "lax",
   },
 });
 
