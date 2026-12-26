@@ -26,12 +26,22 @@ if (isProduction) {
   app.set("trust proxy", 1);
 }
 
-const allowedOrigins = [
-  process.env.CLIENT_URL,
-  "http://localhost:3000",
-  "http://localhost:3001",
-  "http://localhost:5173",
-].filter(Boolean);
+const allowedOrigins = Array.from(
+  new Set(
+    [
+      process.env.CLIENT_URL,
+      process.env.FRONTEND_URL,
+      process.env.ADMIN_FRONTEND_URL,
+      "https://mixit-237c.vercel.app",
+      "https://mixit-jade.vercel.app",
+      "http://localhost:3000",
+      "http://localhost:3001",
+      "http://localhost:5173",
+    ]
+      .filter(Boolean)
+      .map((url) => url.trim().replace(/\/+$/, ""))
+  )
+);
 
 app.use(cors({
   origin: (origin, callback) => {
