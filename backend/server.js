@@ -64,6 +64,23 @@ app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(sessionMiddleware);
 
+app.use(async (_req, _res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get("/", (_req, res) => {
+  res.status(200).json({ status: "ok", message: "MIVRA API running" });
+});
+
+app.get("/api/v1/health", (_req, res) => {
+  res.status(200).json({ status: "ok" });
+});
+
 
 app.use("/api/v1/admin", adminRouter)
 app.use("/api/v1/product", productsRouter)
@@ -109,4 +126,8 @@ async function startServer() {
   }
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;

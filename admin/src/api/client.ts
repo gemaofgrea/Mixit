@@ -1,6 +1,14 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
+function normalizeApiBase(raw?: string): string {
+  const value = (raw || "http://localhost:4000/api/v1").trim().replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(value) || value.startsWith("/")) {
+    return value;
+  }
+  return `https://${value}`;
+}
+
+const BASE_URL = normalizeApiBase(process.env.NEXT_PUBLIC_API_URL);
 
 export const apiClient: AxiosInstance = axios.create({
   baseURL: BASE_URL,

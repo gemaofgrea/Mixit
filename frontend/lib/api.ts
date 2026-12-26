@@ -3,7 +3,16 @@ import { CategoriesResponse } from "@/types/category";
 import { Product, ProductsResponse, SubCategoriesResponse } from "@/types/product";
 import { Order, OrdersResponse } from "@/types/order";
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
+export function normalizeApiBase(raw?: string): string {
+  const value = (raw || "http://localhost:4000/api/v1").trim().replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(value) || value.startsWith("/")) {
+    return value;
+  }
+  return `https://${value}`;
+}
+
+export const API_BASE_URL = normalizeApiBase(process.env.NEXT_PUBLIC_API_URL);
+const BASE_URL = API_BASE_URL;
 
 interface RequestOptions extends RequestInit {
   data?: unknown;

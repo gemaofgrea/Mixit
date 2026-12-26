@@ -5,7 +5,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { ArrowLeft, ArrowRight, Sparkles, Check, ShoppingBag, Heart, Star } from "lucide-react";
 import Link from "next/link";
-import { productApi } from "@/lib/api";
+import { API_BASE_URL, productApi } from "@/lib/api";
 import { Product } from "@/types/product";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -24,7 +24,7 @@ export default function SkinAnalysisPage() {
   const [cmsRules, setCmsRules] = useState<Array<{ title: string; data?: { keyword?: string; advice?: string } }>>([]);
 
   useEffect(() => {
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1"}/content/cms/skin-rule`)
+    fetch(`${API_BASE_URL}/content/cms/skin-rule`)
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
         if (json?.data && Array.isArray(json.data)) setCmsRules(json.data);
